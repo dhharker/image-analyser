@@ -9,7 +9,7 @@ async def root():
         "service": "Image Analysis Service",
         "version": "1.0.0",
         "endpoints": {
-            "upload_image": "/images/upload",
+            "upload_image": "/images",
             "openapi_spec": "/openapi.json",
             "docs": "/docs"
         }

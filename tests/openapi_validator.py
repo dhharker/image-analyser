@@ -114,7 +114,7 @@ class OpenAPIValidator:
         Returns:
             Response data if successful, or error details if failed
         """
-        response = self.validate_request("POST", "/images/upload", files=files)
+        response = self.validate_request("POST", "/images", files=files)
         
         if response.status_code != expected_status:
             raise ValidationError(
@@ -136,7 +136,7 @@ class OpenAPIValidator:
         """
         try:
             # This should fail at the FastAPI validation level
-            response = self.client.post("/images/upload")
+            response = self.client.post("/images")
             # If we get here, something is wrong
             raise ValidationError(f"Expected validation error, got status {response.status_code}")
         except Exception as e:

@@ -6,7 +6,7 @@
     "version": "1.0.0"
   },
   "paths": {
-    "/images/upload": {
+    "/images": {
       "post": {
         "summary": "Upload an image for analysis",
         "description": "Upload an image file. The image will be validated, stored, and a SHA256 hash identifier will be returned.",

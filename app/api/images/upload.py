@@ -22,7 +22,7 @@ SUPPORTED_FORMATS = {
     "image/webp": ".webp"
 }
 
-@router.post("/images/upload")
+@router.post("/images")
 async def upload_image(file: UploadFile, db: Session = Depends(get_db)):
     """
     Upload an image for analysis.
