@@ -1,7 +1,5 @@
-from fastapi import APIRouter
+from app.api.router import router
 import json
-
-router = APIRouter()
 
 def load_openapi_spec():
     """Load OpenAPI specification from external JSON file."""

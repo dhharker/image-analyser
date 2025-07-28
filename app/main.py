@@ -1,7 +1,11 @@
 from fastapi import FastAPI
-from app.api.images.upload import router as images_router
-from app.api.openapi import router as openapi_router, load_openapi_spec
-from app.api.root import router as root_router
+from app.api.router import router
+from app.api.openapi import load_openapi_spec
+
+# Import all endpoint modules to register their routes
+import app.api.root
+import app.api.openapi
+import app.api.images.upload
 
 # Create FastAPI app with external OpenAPI spec
 app = FastAPI(
@@ -14,7 +18,5 @@ app = FastAPI(
 # Override the default OpenAPI schema with our external one
 app.openapi = lambda: load_openapi_spec()
 
-# Include routers
-app.include_router(root_router)
-app.include_router(openapi_router)
-app.include_router(images_router, prefix="/images", tags=["images"]) 
+# Include the single shared router
+app.include_router(router) 

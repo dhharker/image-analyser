@@ -1,6 +1,4 @@
-from fastapi import APIRouter
-
-router = APIRouter()
+from app.api.router import router
 
 @router.get("/")
 async def root():
