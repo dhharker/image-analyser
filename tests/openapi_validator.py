@@ -16,16 +16,19 @@ class OpenAPIValidator:
     
     def _load_spec(self) -> Dict[str, Any]:
         """Load the OpenAPI specification from the service."""
-        response = self.client.get("/openapi.json")
-        response.raise_for_status()
-        return response.json()
+        try:
+            response = self.client.get("/openapi.json")
+            response.raise_for_status()
+            return response.json()
+        except Exception as e:
+            raise RuntimeError(f"Failed to load OpenAPI specification from service: {e}")
     
     def _validate_spec(self):
         """Validate that the OpenAPI specification is valid."""
         try:
             validate(self.spec)
         except Exception as e:
-            raise ValueError(f"Invalid OpenAPI specification: {e}")
+            raise RuntimeError(f"Invalid OpenAPI specification: {e}")
     
     def validate_request(self, method: str, path: str, **kwargs) -> Dict[str, Any]:
         """

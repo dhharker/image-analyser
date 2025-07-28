@@ -1,73 +1,60 @@
 from fastapi import FastAPI, UploadFile, HTTPException, Depends
 from fastapi.responses import JSONResponse
-from fastapi.openapi.utils import get_openapi
 from sqlalchemy.orm import Session
-import uuid
-import os
+from app.database import get_db, Image
 import hashlib
-from pathlib import Path
 import magic
 from PIL import Image as PILImage
 import io
-from app.database import get_db, Image
+import os
+from pathlib import Path
+import json
 
-app = FastAPI(
-    title="Image Analysis Service",
-    description="A web service for analyzing images with support for arbitrary analysis types",
-    version="1.0.0"
-)
-
-# Ensure upload directory exists
+# Create uploads directory
 UPLOAD_DIR = Path("uploads")
 UPLOAD_DIR.mkdir(exist_ok=True)
 
 # Supported image formats
 SUPPORTED_FORMATS = {
-    'image/jpeg': '.jpg',
-    'image/png': '.png',
-    'image/gif': '.gif',
-    'image/bmp': '.bmp',
-    'image/tiff': '.tiff',
-    'image/webp': '.webp'
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/gif": ".gif",
+    "image/bmp": ".bmp",
+    "image/tiff": ".tiff",
+    "image/webp": ".webp"
 }
 
-@app.post("/images/upload", 
-    responses={
-        200: {
-            "description": "Image uploaded successfully",
-            "content": {
-                "application/json": {
-                    "schema": {
-                        "type": "object",
-                        "properties": {
-                            "image_id": {"type": "string", "description": "SHA256 hash identifier for the uploaded image"},
-                            "original_filename": {"type": "string", "description": "Original filename as uploaded"},
-                            "content_type": {"type": "string", "description": "MIME type of the image"},
-                            "size_bytes": {"type": "integer", "description": "Size of the uploaded file in bytes"},
-                            "uploaded_at": {"type": "string", "format": "date-time", "description": "Upload timestamp"}
-                        }
-                    }
-                }
-            }
-        },
-        400: {
-            "description": "Bad request - invalid file type or corrupted image",
-            "content": {
-                "application/json": {
-                    "schema": {
-                        "type": "object",
-                        "properties": {
-                            "detail": {"type": "string", "description": "Error message"}
-                        }
-                    }
-                }
-            }
-        },
-        422: {
-            "description": "Validation error - missing file"
-        }
-    }
+# Load OpenAPI specification from external file
+def load_openapi_spec():
+    """Load OpenAPI specification from external JSON file."""
+    try:
+        with open("openapi.json", "r") as f:
+            spec = json.load(f)
+        
+        # Validate the specification
+        from openapi_spec_validator import validate
+        validate(spec)
+        
+        return spec
+    except FileNotFoundError:
+        raise RuntimeError("OpenAPI specification file 'openapi.json' not found. This file is required for the service to operate.")
+    except json.JSONDecodeError as e:
+        raise RuntimeError(f"Invalid JSON in OpenAPI specification file: {e}")
+    except Exception as e:
+        raise RuntimeError(f"Failed to load or validate OpenAPI specification: {e}")
+
+# Create FastAPI app with external OpenAPI spec
+app = FastAPI(
+    title="Image Analysis Service",
+    description="A service for uploading and analyzing images",
+    version="1.0.0",
+    openapi_url="/openapi.json"
 )
+
+# Override the default OpenAPI schema with our external one
+app.openapi = lambda: load_openapi_spec()
+
+@app.post("/images/upload")
 async def upload_image(file: UploadFile, db: Session = Depends(get_db)):
     """
     Upload an image for analysis.
@@ -158,7 +145,7 @@ async def get_openapi_spec():
     """
     Get the OpenAPI specification for the API.
     """
-    return app.openapi()
+    return load_openapi_spec()
 
 @app.get("/")
 async def root():

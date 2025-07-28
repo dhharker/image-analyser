@@ -1,0 +1,182 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Image Analysis Service",
+    "description": "A service for uploading and analyzing images",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/images/upload": {
+      "post": {
+        "summary": "Upload an image for analysis",
+        "description": "Upload an image file. The image will be validated, stored, and a SHA256 hash identifier will be returned.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "Image file to upload"
+                  }
+                },
+                "required": ["file"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Image uploaded successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "image_id": {
+                      "type": "string",
+                      "description": "SHA256 hash identifier for the uploaded image"
+                    },
+                    "original_filename": {
+                      "type": "string",
+                      "description": "Original filename as uploaded"
+                    },
+                    "content_type": {
+                      "type": "string",
+                      "description": "MIME type of the image"
+                    },
+                    "size_bytes": {
+                      "type": "integer",
+                      "description": "Size of the uploaded file in bytes"
+                    },
+                    "uploaded_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Upload timestamp"
+                    }
+                  },
+                  "required": ["image_id", "original_filename", "content_type", "size_bytes", "uploaded_at"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - invalid file type or corrupted image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string",
+                      "description": "Error message"
+                    }
+                  },
+                  "required": ["detail"]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error - missing file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "loc": {
+                            "type": "array",
+                            "items": {
+                              "oneOf": [
+                                {"type": "string"},
+                                {"type": "integer"}
+                              ]
+                            }
+                          },
+                          "msg": {"type": "string"},
+                          "type": {"type": "string"}
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "summary": "Get OpenAPI specification",
+        "description": "Returns the OpenAPI specification for this API",
+        "responses": {
+          "200": {
+            "description": "OpenAPI specification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/": {
+      "get": {
+        "summary": "Get service information",
+        "description": "Returns basic information about the service",
+        "responses": {
+          "200": {
+            "description": "Service information",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "service": {
+                      "type": "string",
+                      "description": "Service name"
+                    },
+                    "version": {
+                      "type": "string",
+                      "description": "Service version"
+                    },
+                    "endpoints": {
+                      "type": "object",
+                      "properties": {
+                        "upload_image": {
+                          "type": "string",
+                          "description": "Upload endpoint path"
+                        },
+                        "openapi_spec": {
+                          "type": "string",
+                          "description": "OpenAPI specification endpoint path"
+                        },
+                        "docs": {
+                          "type": "string",
+                          "description": "API documentation endpoint path"
+                        }
+                      }
+                    }
+                  },
+                  "required": ["service", "version", "endpoints"]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+} 
