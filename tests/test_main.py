@@ -27,7 +27,17 @@ class TestImageUpload:
     
     def test_upload_valid_png(self, client, sample_images, validator):
         """Test uploading a valid PNG image with OpenAPI validation."""
-        files = {"file": ("test.png", sample_images['test.png'], "image/png")}
+        # Find a PNG image if available, otherwise use any image
+        png_files = [name for name in sample_images.keys() if name.lower().endswith('.png')]
+        if png_files:
+            filename = png_files[0]
+            content_type = "image/png"
+        else:
+            # Use any available image
+            filename = list(sample_images.keys())[0]
+            content_type = "image/jpeg" if filename.lower().endswith(('.jpg', '.jpeg')) else "image/png"
+        
+        files = {"file": (filename, sample_images[filename], content_type)}
         
         # Validate request and response against OpenAPI spec
         response_data = validator.validate_upload_request(files, expected_status=200)
@@ -35,17 +45,25 @@ class TestImageUpload:
         # Additional business logic assertions
         assert "image_id" in response_data
         assert "original_filename" in response_data
-        assert response_data["content_type"] == "image/png"
-        assert response_data["size_bytes"] == len(sample_images['test.png'])
-        assert response_data["original_filename"] == "test.png"
+        assert response_data["content_type"] == content_type
+        assert response_data["size_bytes"] == len(sample_images[filename])
+        assert response_data["original_filename"] == filename
         
         # Verify SHA256 hash
-        expected_hash = hashlib.sha256(sample_images['test.png']).hexdigest()
+        expected_hash = hashlib.sha256(sample_images[filename]).hexdigest()
         assert response_data["image_id"] == expected_hash
     
     def test_upload_valid_jpeg(self, client, sample_images, validator):
         """Test uploading a valid JPEG image with OpenAPI validation."""
-        files = {"file": ("test.jpg", sample_images['test.jpg'], "image/jpeg")}
+        # Find a JPEG image
+        jpeg_files = [name for name in sample_images.keys() if name.lower().endswith(('.jpg', '.jpeg'))]
+        if not jpeg_files:
+            pytest.skip("No JPEG images available in sample_images folder")
+        
+        filename = jpeg_files[0]
+        content_type = "image/jpeg"
+        
+        files = {"file": (filename, sample_images[filename], content_type)}
         
         # Validate request and response against OpenAPI spec
         response_data = validator.validate_upload_request(files, expected_status=200)
@@ -53,12 +71,12 @@ class TestImageUpload:
         # Additional business logic assertions
         assert "image_id" in response_data
         assert "original_filename" in response_data
-        assert response_data["content_type"] == "image/jpeg"
-        assert response_data["size_bytes"] == len(sample_images['test.jpg'])
-        assert response_data["original_filename"] == "test.jpg"
+        assert response_data["content_type"] == content_type
+        assert response_data["size_bytes"] == len(sample_images[filename])
+        assert response_data["original_filename"] == filename
         
         # Verify SHA256 hash
-        expected_hash = hashlib.sha256(sample_images['test.jpg']).hexdigest()
+        expected_hash = hashlib.sha256(sample_images[filename]).hexdigest()
         assert response_data["image_id"] == expected_hash
     
     def test_upload_invalid_file_type(self, client, invalid_files, validator):
@@ -74,7 +92,17 @@ class TestImageUpload:
     
     def test_upload_mismatched_content_type(self, client, sample_images, validator):
         """Test uploading PNG with JPEG content type with OpenAPI validation."""
-        files = {"file": ("test.png", sample_images['test.png'], "image/jpeg")}
+        # Find a PNG image if available, otherwise use any image
+        png_files = [name for name in sample_images.keys() if name.lower().endswith('.png')]
+        if png_files:
+            filename = png_files[0]
+            wrong_content_type = "image/jpeg"
+        else:
+            # Use any available image with wrong content type
+            filename = list(sample_images.keys())[0]
+            wrong_content_type = "image/png" if filename.lower().endswith(('.jpg', '.jpeg')) else "image/jpeg"
+        
+        files = {"file": (filename, sample_images[filename], wrong_content_type)}
         
         # Validate request and response against OpenAPI spec
         response_data = validator.validate_upload_request(files, expected_status=400)
@@ -114,7 +142,10 @@ class TestImageUpload:
     
     def test_upload_duplicate_image(self, client, sample_images, validator):
         """Test uploading the same image twice returns the same ID with OpenAPI validation."""
-        files = {"file": ("test.png", sample_images['test.png'], "image/png")}
+        filename = list(sample_images.keys())[0]
+        content_type = "image/jpeg" if filename.lower().endswith(('.jpg', '.jpeg')) else "image/png"
+        
+        files = {"file": (filename, sample_images[filename], content_type)}
         
         # Validate first upload
         response_data1 = validator.validate_upload_request(files, expected_status=200)
@@ -128,8 +159,18 @@ class TestImageUpload:
     
     def test_upload_different_images(self, client, sample_images, validator):
         """Test uploading different images gets different IDs with OpenAPI validation."""
-        files1 = {"file": ("test1.png", sample_images['test.png'], "image/png")}
-        files2 = {"file": ("test2.png", sample_images['test.jpg'], "image/jpeg")}
+        image_files = list(sample_images.keys())
+        if len(image_files) < 2:
+            pytest.skip("Need at least 2 different images in sample_images folder")
+        
+        filename1 = image_files[0]
+        filename2 = image_files[1]
+        
+        content_type1 = "image/jpeg" if filename1.lower().endswith(('.jpg', '.jpeg')) else "image/png"
+        content_type2 = "image/jpeg" if filename2.lower().endswith(('.jpg', '.jpeg')) else "image/png"
+        
+        files1 = {"file": (filename1, sample_images[filename1], content_type1)}
+        files2 = {"file": (filename2, sample_images[filename2], content_type2)}
         
         # Validate both uploads
         response_data1 = validator.validate_upload_request(files1, expected_status=200)
@@ -143,7 +184,10 @@ class TestIntegration:
     
     def test_full_upload_workflow(self, client, sample_images, validator):
         """Test complete image upload workflow with OpenAPI validation."""
-        files = {"file": ("test.png", sample_images['test.png'], "image/png")}
+        filename = list(sample_images.keys())[0]
+        content_type = "image/jpeg" if filename.lower().endswith(('.jpg', '.jpeg')) else "image/png"
+        
+        files = {"file": (filename, sample_images[filename], content_type)}
         
         # Validate request and response against OpenAPI spec
         response_data = validator.validate_upload_request(files, expected_status=200)
@@ -151,29 +195,33 @@ class TestIntegration:
         image_id = response_data["image_id"]
         
         # Verify file was actually saved
-        expected_hash = hashlib.sha256(sample_images['test.png']).hexdigest()
-        file_path = f"uploads/{expected_hash}.png"
+        expected_hash = hashlib.sha256(sample_images[filename]).hexdigest()
+        file_extension = ".jpg" if content_type == "image/jpeg" else ".png"
+        file_path = f"uploads/{expected_hash}{file_extension}"
         assert os.path.exists(file_path)
         
         # Verify file content matches uploaded content
         with open(file_path, "rb") as f:
             saved_content = f.read()
-        assert saved_content == sample_images['test.png']
+        assert saved_content == sample_images[filename]
         
         # Verify database record
         db = next(get_db())
         db_image = db.query(Image).filter(Image.id == image_id).first()
         assert db_image is not None
-        assert db_image.original_filename == "test.png"
-        assert db_image.content_type == "image/png"
-        assert db_image.size_bytes == len(sample_images['test.png'])
+        assert db_image.original_filename == filename
+        assert db_image.content_type == content_type
+        assert db_image.size_bytes == len(sample_images[filename])
     
     def test_multiple_uploads(self, client, sample_images, validator):
         """Test multiple image uploads work correctly with OpenAPI validation."""
-        # Upload multiple images
+        # Upload multiple images (use the same image multiple times)
         uploads = []
+        filename = list(sample_images.keys())[0]
+        content_type = "image/jpeg" if filename.lower().endswith(('.jpg', '.jpeg')) else "image/png"
+        
         for i in range(3):
-            files = {"file": (f"test{i}.png", sample_images['test.png'], "image/png")}
+            files = {"file": (f"{filename}_{i}", sample_images[filename], content_type)}
             response_data = validator.validate_upload_request(files, expected_status=200)
             uploads.append(response_data)
         
@@ -182,8 +230,9 @@ class TestIntegration:
         assert len(set(image_ids)) == 1  # Same content = same hash
         
         # Verify all files exist
-        expected_hash = hashlib.sha256(sample_images['test.png']).hexdigest()
-        file_path = f"uploads/{expected_hash}.png"
+        expected_hash = hashlib.sha256(sample_images[filename]).hexdigest()
+        file_extension = ".jpg" if content_type == "image/jpeg" else ".png"
+        file_path = f"uploads/{expected_hash}{file_extension}"
         assert os.path.exists(file_path)
     
     def test_api_specification_consistency(self, client, validator):

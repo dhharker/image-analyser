@@ -15,22 +15,24 @@ def client():
 
 @pytest.fixture
 def sample_images():
-    """Create sample test images."""
+    """Load sample test images from the sample_images folder."""
     images = {}
+    sample_images_dir = Path("sample_images")
     
-    # Create a simple PNG image (1x1 pixel, red)
-    png_img = PILImage.new('RGB', (1, 1), color='red')
-    png_buffer = io.BytesIO()
-    png_img.save(png_buffer, format='PNG')
-    png_buffer.seek(0)
-    images['test.png'] = png_buffer.getvalue()
+    if not sample_images_dir.exists():
+        raise RuntimeError("sample_images directory not found. Please create it and add some test images.")
     
-    # Create a simple JPEG image (1x1 pixel, red)
-    jpeg_img = PILImage.new('RGB', (1, 1), color='red')
-    jpeg_buffer = io.BytesIO()
-    jpeg_img.save(jpeg_buffer, format='JPEG')
-    jpeg_buffer.seek(0)
-    images['test.jpg'] = jpeg_buffer.getvalue()
+    # Load all image files from the sample_images directory
+    for image_file in sample_images_dir.glob("*"):
+        if image_file.is_file() and image_file.suffix.lower() in ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tiff', '.webp']:
+            try:
+                with open(image_file, "rb") as f:
+                    images[image_file.name] = f.read()
+            except Exception as e:
+                print(f"Warning: Could not load {image_file.name}: {e}")
+    
+    if not images:
+        raise RuntimeError("No valid image files found in sample_images directory. Please add some test images.")
     
     return images
 
