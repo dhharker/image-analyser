@@ -14,6 +14,7 @@ A Python web service for uploading and analyzing images with support for arbitra
 ## API Endpoints
 
 - `POST /images` - Upload images for analysis
+- `GET /images/{image_id}` - Get image information by SHA256 hash
 - `GET /openapi.json` - Machine-readable API specification
 - `GET /` - Service information
 - `GET /docs` - Interactive API documentation (Swagger UI)

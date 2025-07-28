@@ -30,6 +30,47 @@ class OpenAPIValidator:
         except Exception as e:
             raise RuntimeError(f"Invalid OpenAPI specification: {e}")
     
+    def _find_path_spec(self, path: str) -> tuple[str, Dict[str, Any]]:
+        """
+        Find the path specification that matches the given path, handling path parameters.
+        
+        Args:
+            path: The actual path to match
+            
+        Returns:
+            Tuple of (matched_path, path_specification)
+        """
+        # First try exact match
+        if path in self.spec["paths"]:
+            return path, self.spec["paths"][path]
+        
+        # Then try to match with path parameters
+        for spec_path, path_spec in self.spec["paths"].items():
+            if self._path_matches(spec_path, path):
+                return spec_path, path_spec
+        
+        raise ValueError(f"Path {path} not found in OpenAPI specification")
+    
+    def _path_matches(self, spec_path: str, actual_path: str) -> bool:
+        """
+        Check if an actual path matches a specification path with parameters.
+        
+        Args:
+            spec_path: Path from specification (e.g., "/images/{image_id}")
+            actual_path: Actual request path (e.g., "/images/abc123")
+            
+        Returns:
+            True if paths match
+        """
+        import re
+        
+        # Convert spec path to regex pattern
+        # Replace {param} with regex pattern for path parameters
+        pattern = re.sub(r'\{[^}]+\}', r'[^/]+', spec_path)
+        pattern = f"^{pattern}$"
+        
+        return re.match(pattern, actual_path) is not None
+    
     def validate_request(self, method: str, path: str, **kwargs) -> Dict[str, Any]:
         """
         Validate a request against the OpenAPI specification.
@@ -42,12 +83,10 @@ class OpenAPIValidator:
         Returns:
             Response object with validation results
         """
-        if path not in self.spec["paths"]:
-            raise ValueError(f"Path {path} not found in OpenAPI specification")
+        spec_path, path_spec = self._find_path_spec(path)
         
-        path_spec = self.spec["paths"][path]
         if method.lower() not in path_spec:
-            raise ValueError(f"Method {method} not allowed for path {path}")
+            raise ValueError(f"Method {method} not allowed for path {spec_path}")
         
         method_spec = path_spec[method.lower()]
         
@@ -141,4 +180,28 @@ class OpenAPIValidator:
             raise ValidationError(f"Expected validation error, got status {response.status_code}")
         except Exception as e:
             # This is expected - FastAPI should reject the request
-            return {"detail": "Validation error - missing file"} 
+            return {"detail": "Validation error - missing file"}
+    
+    def validate_get_image_request(self, image_id: str, expected_status: int = 200) -> Dict[str, Any]:
+        """
+        Validate a GET image request against the specification.
+        
+        Args:
+            image_id: SHA256 hash identifier of the image
+            expected_status: Expected HTTP status code
+        
+        Returns:
+            Response data if successful, or error details if failed
+        """
+        response = self.validate_request("GET", f"/images/{image_id}")
+        
+        if response.status_code != expected_status:
+            raise ValidationError(
+                f"Expected status {expected_status}, got {response.status_code}. "
+                f"Response: {response.text}"
+            )
+        
+        if expected_status == 200:
+            return response.json()
+        else:
+            return response.json()  # Return the error response directly 

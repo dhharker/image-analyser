@@ -114,6 +114,112 @@
         }
       }
     },
+    "/images/{image_id}": {
+      "get": {
+        "summary": "Get image information",
+        "description": "Retrieve information about an uploaded image using its SHA256 hash identifier",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "description": "SHA256 hash identifier of the image",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Image information retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "image_id": {
+                      "type": "string",
+                      "description": "SHA256 hash identifier for the image"
+                    },
+                    "original_filename": {
+                      "type": "string",
+                      "description": "Original filename as uploaded"
+                    },
+                    "content_type": {
+                      "type": "string",
+                      "description": "MIME type of the image"
+                    },
+                    "size_bytes": {
+                      "type": "integer",
+                      "description": "Size of the uploaded file in bytes"
+                    },
+                    "uploaded_at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Upload timestamp"
+                    },
+                    "file_extension": {
+                      "type": "string",
+                      "description": "File extension derived from content type"
+                    }
+                  },
+                  "required": ["image_id", "original_filename", "content_type", "size_bytes", "uploaded_at", "file_extension"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Image not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "string",
+                      "description": "Error message"
+                    }
+                  },
+                  "required": ["detail"]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error - invalid image ID format",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "loc": {
+                            "type": "array",
+                            "items": {
+                              "oneOf": [
+                                {"type": "string"},
+                                {"type": "integer"}
+                              ]
+                            }
+                          },
+                          "msg": {"type": "string"},
+                          "type": {"type": "string"}
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/openapi.json": {
       "get": {
         "summary": "Get OpenAPI specification",
@@ -158,6 +264,10 @@
                         "upload_image": {
                           "type": "string",
                           "description": "Upload endpoint path"
+                        },
+                        "get_image": {
+                          "type": "string",
+                          "description": "Get image information endpoint path"
                         },
                         "openapi_spec": {
                           "type": "string",

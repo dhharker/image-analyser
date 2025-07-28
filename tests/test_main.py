@@ -179,6 +179,82 @@ class TestImageUpload:
         # Additional business logic assertions
         assert response_data1["image_id"] != response_data2["image_id"]
 
+class TestImageRetrieval:
+    """Unit and integration tests for image retrieval functionality."""
+    
+    def test_get_existing_image(self, client, sample_images, validator):
+        """Test retrieving information about an existing image with OpenAPI validation."""
+        # First upload an image
+        filename = list(sample_images.keys())[0]
+        content_type = "image/jpeg" if filename.lower().endswith(('.jpg', '.jpeg')) else "image/png"
+        
+        files = {"file": (filename, sample_images[filename], content_type)}
+        upload_response = validator.validate_upload_request(files, expected_status=200)
+        image_id = upload_response["image_id"]
+        
+        # Now retrieve the image information
+        response_data = validator.validate_get_image_request(image_id, expected_status=200)
+        
+        # Verify response matches upload response
+        assert response_data["image_id"] == upload_response["image_id"]
+        assert response_data["original_filename"] == upload_response["original_filename"]
+        assert response_data["content_type"] == upload_response["content_type"]
+        assert response_data["size_bytes"] == upload_response["size_bytes"]
+        assert response_data["uploaded_at"] == upload_response["uploaded_at"]
+        assert "file_extension" in response_data
+    
+    def test_get_nonexistent_image(self, client, validator):
+        """Test retrieving information about a non-existent image with OpenAPI validation."""
+        # Use a fake SHA256 hash that doesn't exist
+        fake_image_id = "a" * 64  # 64 character hex string
+        
+        response_data = validator.validate_get_image_request(fake_image_id, expected_status=404)
+        
+        # Additional business logic assertions
+        assert "detail" in response_data
+        assert "not found" in response_data["detail"]
+    
+    def test_get_image_invalid_format(self, client, validator):
+        """Test retrieving image with invalid SHA256 format with OpenAPI validation."""
+        # Test various invalid formats
+        invalid_ids = [
+            "123",  # Too short
+            "a" * 65,  # Too long
+            "g" * 64,  # Invalid character 'g'
+            "A" * 64,  # Invalid uppercase
+            "1234567890abcdef",  # Too short
+        ]
+        
+        for invalid_id in invalid_ids:
+            response_data = validator.validate_get_image_request(invalid_id, expected_status=422)
+            
+            # Additional business logic assertions
+            assert "detail" in response_data
+            assert isinstance(response_data["detail"], list)
+            assert len(response_data["detail"]) > 0
+            assert "Invalid image ID format" in response_data["detail"][0]["msg"]
+    
+    def test_get_image_after_upload(self, client, sample_images, validator):
+        """Test that uploaded images can be retrieved immediately with OpenAPI validation."""
+        filename = list(sample_images.keys())[0]
+        content_type = "image/jpeg" if filename.lower().endswith(('.jpg', '.jpeg')) else "image/png"
+        
+        files = {"file": (filename, sample_images[filename], content_type)}
+        
+        # Upload image
+        upload_response = validator.validate_upload_request(files, expected_status=200)
+        image_id = upload_response["image_id"]
+        
+        # Immediately retrieve the image
+        get_response = validator.validate_get_image_request(image_id, expected_status=200)
+        
+        # Verify the data is consistent
+        assert get_response["image_id"] == image_id
+        assert get_response["original_filename"] == filename
+        assert get_response["content_type"] == content_type
+        assert get_response["size_bytes"] == len(sample_images[filename])
+        assert "file_extension" in get_response
+
 class TestIntegration:
     """Integration tests ensuring end-to-end functionality with OpenAPI validation."""
     

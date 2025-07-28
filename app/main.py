@@ -6,6 +6,7 @@ from app.api.openapi import load_openapi_spec
 import app.api.root
 import app.api.openapi
 import app.api.images.upload
+import app.api.images.retrieve
 
 # Create FastAPI app with external OpenAPI spec
 app = FastAPI(

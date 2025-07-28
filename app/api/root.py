@@ -10,6 +10,7 @@ async def root():
         "version": "1.0.0",
         "endpoints": {
             "upload_image": "/images",
+            "get_image": "/images/{image_id}",
             "openapi_spec": "/openapi.json",
             "docs": "/docs"
         }
