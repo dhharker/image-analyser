@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, Column, String, Integer, DateTime, Text
+from sqlalchemy import create_engine, Column, String, Integer, DateTime, Text, Boolean, JSON, PrimaryKeyConstraint
 from sqlalchemy.orm import declarative_base, sessionmaker
 from datetime import datetime
 import os
@@ -34,6 +34,28 @@ class Image(Base):
     
     # File path on disk (relative to upload directory)
     file_path = Column(String(500), nullable=False)
+
+class Analysis(Base):
+    """Database model for analysis types."""
+    __tablename__ = "analyses"
+    
+    # Compound primary key: name and version
+    name = Column(String(255), nullable=False)
+    version = Column(String(50), nullable=False)
+    
+    # JSON Schema for input validation (optional)
+    input_schema = Column(JSON, nullable=True)
+    
+    # JSON Schema for output validation (required)
+    output_schema = Column(JSON, nullable=False)
+    
+    # Whether this analysis type is enabled
+    enabled = Column(Boolean, default=True, nullable=False)
+    
+    # Define compound primary key
+    __table_args__ = (
+        PrimaryKeyConstraint('name', 'version'),
+    )
 
 # Create tables
 Base.metadata.create_all(bind=engine)
