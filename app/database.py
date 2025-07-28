@@ -1,6 +1,6 @@
 from sqlalchemy import create_engine, Column, String, Integer, DateTime, Text, Boolean, JSON, PrimaryKeyConstraint, ForeignKey
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
-from datetime import datetime
+from datetime import datetime, timezone
 import os
 
 # Database configuration
@@ -30,7 +30,7 @@ class Image(Base):
     size_bytes = Column(Integer, nullable=False)
     
     # Upload timestamp
-    uploaded_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    uploaded_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False)
     
     # File path on disk (relative to upload directory)
     file_path = Column(String(500), nullable=False)
@@ -132,7 +132,7 @@ class Result(Base):
     document = Column(JSON, nullable=True)
     
     # Analysis execution timestamps
-    started_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    started_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False)
     completed_at = Column(DateTime, nullable=True)
     
     # Success status and error information
