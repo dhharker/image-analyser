@@ -1,0 +1,32 @@
+import json
+from typing import List, Tuple, Union
+from PIL import Image
+import numpy as np
+
+
+def analyse_image_colors(image_path: str) -> Union[List[Tuple[str, float]], dict]:
+    """
+    Analyse the dominant colours in an image and return a list of (hex, proportion) tuples.
+    Returns a dict with 'error' key if something goes wrong.
+    """
+    try:
+        image = Image.open(image_path).convert('RGB')
+        image = image.resize((100, 100))  # Downsample for speed
+        data = np.array(image).reshape(-1, 3)
+        # K-means clustering (very basic, k=5)
+        from sklearn.cluster import KMeans
+        k = 5
+        kmeans = KMeans(n_clusters=k, n_init=3, random_state=42)
+        labels = kmeans.fit_predict(data)
+        counts = np.bincount(labels)
+        total = counts.sum()
+        result = []
+        for center, count in zip(kmeans.cluster_centers_, counts):
+            hex_color = '#{:02x}{:02x}{:02x}'.format(int(center[0]), int(center[1]), int(center[2]))
+            proportion = float(count) / total
+            result.append([hex_color, round(proportion, 3)])
+        # Sort by proportion descending
+        result.sort(key=lambda x: x[1], reverse=True)
+        return result
+    except Exception as e:
+        return {"error": str(e)} 
