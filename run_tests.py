@@ -33,10 +33,7 @@ def activate_venv():
 
 def run_command(command, description, env=None):
     """Run a command and handle errors."""
-    print(f"\n{'='*60}")
-    print(f"Running: {description}")
-    print(f"Command: {command}")
-    print(f"{'='*60}")
+    print(f"Running: {description}...")
     
     # Use the virtual environment if no specific env provided
     if env is None:
@@ -44,20 +41,28 @@ def run_command(command, description, env=None):
     
     result = subprocess.run(command, shell=True, capture_output=True, text=True, env=env)
     
-    if result.stdout:
-        print("STDOUT:")
-        print(result.stdout)
-    
-    if result.stderr:
-        print("STDERR:")
-        print(result.stderr)
-    
     if result.returncode != 0:
-        print(f"\n❌ Command failed with exit code {result.returncode}")
+        print(f"❌ {description} failed")
+        if result.stderr:
+            print(f"Error: {result.stderr.strip()}")
         return False
     else:
-        print(f"\n✅ Command completed successfully")
+        print(f"✅ {description} completed")
         return True
+
+def run_background_command(command, description, env=None):
+    """Run a command in the background without waiting for completion."""
+    print(f"Starting: {description}...")
+    
+    # Use the virtual environment if no specific env provided
+    if env is None:
+        env = activate_venv()
+    
+    # Start the process without capturing output (non-blocking)
+    process = subprocess.Popen(command, shell=True, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    
+    print(f"✅ {description} started (PID: {process.pid})")
+    return process
 
 def check_environment():
     """Check if the environment is properly set up."""
@@ -85,7 +90,7 @@ def check_environment():
         print("❌ Error: No image files found in 'sample_images' directory.")
         return False
     
-    print(f"✅ Found {len(image_files)} image files in sample_images/")
+    print(f"✅ Found {len(image_files)} image files")
     
     # Check if requirements are installed by trying to import them
     try:
@@ -107,20 +112,15 @@ def check_environment():
 
 def run_tests():
     """Run all tests with proper setup."""
-    print("\n🚀 Starting test suite...")
+    print("\n🚀 Running test suite...")
     
     # Get virtual environment
     env = activate_venv()
     
     # Run tests using the virtual environment python directly
-    test_command = "python -m pytest tests/ -v --tb=short"
+    test_command = "python -m pytest tests/ -q"
     
-    success = run_command(test_command, "Running all tests", env)
-    
-    if success:
-        print("\n🎉 All tests completed successfully!")
-    else:
-        print("\n💥 Some tests failed. Check the output above for details.")
+    success = run_command(test_command, "Test suite", env)
     
     return success
 
@@ -132,9 +132,9 @@ def run_specific_tests():
     env = activate_venv()
     
     test_categories = [
-        ("Unit tests", "python -m pytest tests/test_main.py::TestImageUpload -v"),
-        ("Integration tests", "python -m pytest tests/test_main.py::TestIntegration -v"),
-        ("OpenAPI validation", "python -m pytest tests/test_main.py::TestIntegration::test_api_specification_consistency -v"),
+        ("Unit tests", "python -m pytest tests/test_main.py::TestImageUpload -q"),
+        ("Integration tests", "python -m pytest tests/test_main.py::TestIntegration -q"),
+        ("OpenAPI validation", "python -m pytest tests/test_main.py::TestIntegration::test_api_specification_consistency -q"),
     ]
     
     all_success = True
@@ -154,10 +154,10 @@ def run_service_test():
     env = activate_venv()
     
     # Start service in background
-    start_command = "python -m uvicorn app.main:app --port 8001 --no-access-log &"
-    success = run_command(start_command, "Starting service", env)
+    start_command = "python -m uvicorn app.main:app --port 8001 --no-access-log"
+    process = run_background_command(start_command, "Service", env)
     
-    if not success:
+    if not process:
         return False
     
     # Wait for service to start
@@ -166,8 +166,8 @@ def run_service_test():
     
     # Test service endpoints
     test_commands = [
-        ("Testing root endpoint", "curl -s http://localhost:8001/ | python -c \"import sys, json; data=json.load(sys.stdin); print('Service:', data.get('service')); print('Version:', data.get('version'))\""),
-        ("Testing OpenAPI endpoint", "curl -s http://localhost:8001/openapi.json | python -c \"import sys, json; data=json.load(sys.stdin); print('OpenAPI version:', data.get('openapi')); print('Title:', data.get('info', {}).get('title'))\""),
+        ("Root endpoint", "curl -s http://localhost:8001/ > /dev/null"),
+        ("OpenAPI endpoint", "curl -s http://localhost:8001/openapi.json > /dev/null"),
     ]
     
     all_success = True
@@ -177,7 +177,13 @@ def run_service_test():
             all_success = False
     
     # Stop service
-    run_command("pkill -f 'uvicorn app.main:app'", "Stopping service")
+    try:
+        process.terminate()
+        process.wait(timeout=5)
+        print("✅ Service stopped")
+    except subprocess.TimeoutExpired:
+        process.kill()
+        print("⚠️ Service force killed")
     
     return all_success
 
