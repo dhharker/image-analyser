@@ -1,5 +1,5 @@
-from sqlalchemy import create_engine, Column, String, Integer, DateTime, Text, Boolean, JSON, PrimaryKeyConstraint
-from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy import create_engine, Column, String, Integer, DateTime, Text, Boolean, JSON, PrimaryKeyConstraint, ForeignKey
+from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 from datetime import datetime
 import os
 
@@ -55,6 +55,53 @@ class Analysis(Base):
     # Define compound primary key
     __table_args__ = (
         PrimaryKeyConstraint('name', 'version'),
+    )
+    
+    # Relationship to dependencies (analyses that depend on this one)
+    dependencies = relationship(
+        "AnalysisDependency",
+        foreign_keys="[AnalysisDependency.dependent_name, AnalysisDependency.dependent_version]",
+        back_populates="dependent_analysis",
+        primaryjoin="and_(Analysis.name==AnalysisDependency.dependent_name, Analysis.version==AnalysisDependency.dependent_version)"
+    )
+    
+    # Relationship to dependents (analyses that this one depends on)
+    dependents = relationship(
+        "AnalysisDependency",
+        foreign_keys="[AnalysisDependency.dependency_name, AnalysisDependency.dependency_version]",
+        back_populates="dependency_analysis",
+        primaryjoin="and_(Analysis.name==AnalysisDependency.dependency_name, Analysis.version==AnalysisDependency.dependency_version)"
+    )
+
+class AnalysisDependency(Base):
+    """Database model for analysis dependencies."""
+    __tablename__ = "analysis_dependencies"
+    
+    # The analysis that has the dependency
+    dependent_name = Column(String(255), ForeignKey('analyses.name'), nullable=False)
+    dependent_version = Column(String(50), ForeignKey('analyses.version'), nullable=False)
+    
+    # The analysis that is depended upon
+    dependency_name = Column(String(255), ForeignKey('analyses.name'), nullable=False)
+    dependency_version = Column(String(50), ForeignKey('analyses.version'), nullable=False)
+    
+    # Define compound primary key for the dependency relationship
+    __table_args__ = (
+        PrimaryKeyConstraint('dependent_name', 'dependent_version', 'dependency_name', 'dependency_version'),
+    )
+    
+    # Relationships back to the Analysis table
+    dependent_analysis = relationship(
+        "Analysis", 
+        foreign_keys=[dependent_name, dependent_version], 
+        back_populates="dependencies",
+        primaryjoin="and_(Analysis.name==AnalysisDependency.dependent_name, Analysis.version==AnalysisDependency.dependent_version)"
+    )
+    dependency_analysis = relationship(
+        "Analysis", 
+        foreign_keys=[dependency_name, dependency_version], 
+        back_populates="dependents",
+        primaryjoin="and_(Analysis.name==AnalysisDependency.dependency_name, Analysis.version==AnalysisDependency.dependency_version)"
     )
 
 # Create tables
