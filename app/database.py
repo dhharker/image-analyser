@@ -34,6 +34,9 @@ class Image(Base):
     
     # File path on disk (relative to upload directory)
     file_path = Column(String(500), nullable=False)
+    
+    # Relationship to results
+    results = relationship("Result", back_populates="image")
 
 class Analysis(Base):
     """Database model for analysis types."""
@@ -72,6 +75,13 @@ class Analysis(Base):
         back_populates="dependency_analysis",
         primaryjoin="and_(Analysis.name==AnalysisDependency.dependency_name, Analysis.version==AnalysisDependency.dependency_version)"
     )
+    
+    # Relationship to results
+    results = relationship(
+        "Result", 
+        back_populates="analysis",
+        primaryjoin="and_(Analysis.name==Result.analysis_name, Analysis.version==Result.analysis_version)"
+    )
 
 class AnalysisDependency(Base):
     """Database model for analysis dependencies."""
@@ -102,6 +112,39 @@ class AnalysisDependency(Base):
         foreign_keys=[dependency_name, dependency_version], 
         back_populates="dependents",
         primaryjoin="and_(Analysis.name==AnalysisDependency.dependency_name, Analysis.version==AnalysisDependency.dependency_version)"
+    )
+
+class Result(Base):
+    """Database model for analysis results."""
+    __tablename__ = "results"
+    
+    # Auto-incrementing primary key
+    id = Column(Integer, primary_key=True, index=True)
+    
+    # Foreign key to the image that was analyzed
+    image_id = Column(String(64), ForeignKey('images.id'), nullable=False)
+    
+    # Foreign keys to the analysis that was performed
+    analysis_name = Column(String(255), ForeignKey('analyses.name'), nullable=False)
+    analysis_version = Column(String(50), ForeignKey('analyses.version'), nullable=False)
+    
+    # JSON-encoded results of the analysis
+    document = Column(JSON, nullable=True)
+    
+    # Analysis execution timestamps
+    started_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    completed_at = Column(DateTime, nullable=True)
+    
+    # Success status and error information
+    completed_successfully = Column(Boolean, default=False, nullable=False)
+    error = Column(Text, nullable=True)
+    
+    # Relationships
+    image = relationship("Image", back_populates="results")
+    analysis = relationship(
+        "Analysis", 
+        back_populates="results",
+        primaryjoin="and_(Analysis.name==Result.analysis_name, Analysis.version==Result.analysis_version)"
     )
 
 # Create tables
