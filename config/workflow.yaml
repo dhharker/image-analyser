@@ -1,0 +1,16 @@
+workflow:
+  max_cpu_workers: 4
+  max_gpu_workers: 1
+  task_batch_size: 10
+  worker_heartbeat_interval: 30  # seconds
+  task_timeout: 300  # seconds
+  dependency_check_interval: 10  # seconds
+  
+resources:
+  cpu:
+    max_concurrent: 4
+    memory_limit: "2GB"
+  gpu:
+    max_concurrent: 1
+    memory_limit: "4GB"
+    device_ids: [0]  # CUDA device IDs 

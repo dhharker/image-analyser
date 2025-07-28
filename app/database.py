@@ -1,7 +1,8 @@
-from sqlalchemy import create_engine, Column, String, Integer, DateTime, Text, Boolean, JSON, PrimaryKeyConstraint, ForeignKey
+from sqlalchemy import create_engine, Column, String, Integer, DateTime, Text, Boolean, JSON, PrimaryKeyConstraint, ForeignKey, Enum
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 from datetime import datetime, timezone
 import os
+import enum
 
 # Database configuration
 DATABASE_URL = "sqlite:///./image_analysis.db"
@@ -9,6 +10,26 @@ engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
+
+class TaskStatus(enum.Enum):
+    PENDING = "pending"
+    READY = "ready"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+class WorkerStatus(enum.Enum):
+    ACTIVE = "active"
+    IDLE = "idle"
+    OFFLINE = "offline"
+
+class WorkerType(enum.Enum):
+    CPU = "cpu"
+    GPU = "gpu"
+
+class ResourceType(enum.Enum):
+    CPU = "cpu"
+    GPU = "gpu"
 
 class Image(Base):
     """Database model for uploaded images."""
@@ -113,6 +134,62 @@ class AnalysisDependency(Base):
         back_populates="dependents",
         primaryjoin="and_(Analysis.name==AnalysisDependency.dependency_name, Analysis.version==AnalysisDependency.dependency_version)"
     )
+
+class Task(Base):
+    """Database model for workflow tasks."""
+    __tablename__ = "tasks"
+    
+    # Auto-incrementing primary key
+    id = Column(Integer, primary_key=True, index=True)
+    
+    # Foreign key to the image that was analyzed
+    image_id = Column(String(64), ForeignKey('images.id'), nullable=False)
+    
+    # Foreign keys to the analysis that was performed
+    analysis_name = Column(String(255), ForeignKey('analyses.name'), nullable=False)
+    analysis_version = Column(String(50), ForeignKey('analyses.version'), nullable=False)
+    
+    # Task status and metadata
+    status = Column(Enum(TaskStatus), default=TaskStatus.PENDING, nullable=False)
+    priority = Column(Integer, default=0, nullable=False)
+    resource_type = Column(Enum(ResourceType), nullable=False)
+    
+    # Timestamps
+    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False)
+    started_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+    
+    # Worker assignment and error tracking
+    worker_id = Column(String(64), nullable=True)
+    error_message = Column(Text, nullable=True)
+    
+    # Dependency tracking
+    dependency_status = Column(JSON, nullable=True)  # Track completion status of dependencies
+    
+    # Relationships
+    image = relationship("Image")
+    analysis = relationship(
+        "Analysis", 
+        primaryjoin="and_(Analysis.name==Task.analysis_name, Analysis.version==Task.analysis_version)"
+    )
+
+class Worker(Base):
+    """Database model for worker processes."""
+    __tablename__ = "workers"
+    
+    # Worker identifier
+    id = Column(String(64), primary_key=True)
+    
+    # Worker type and status
+    worker_type = Column(Enum(WorkerType), nullable=False)
+    status = Column(Enum(WorkerStatus), default=WorkerStatus.IDLE, nullable=False)
+    
+    # Heartbeat and current task
+    last_heartbeat = Column(DateTime, default=datetime.now(timezone.utc), nullable=False)
+    current_task_id = Column(Integer, ForeignKey('tasks.id'), nullable=True)
+    
+    # Relationships
+    current_task = relationship("Task")
 
 class Result(Base):
     """Database model for analysis results."""

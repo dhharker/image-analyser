@@ -1,0 +1,204 @@
+from typing import List, Optional, Dict, Any
+from sqlalchemy.orm import Session
+from app.database import Task, TaskStatus, ResourceType, Image, Analysis
+from app.workflow.dependency_manager import DependencyManager
+import logging
+
+logger = logging.getLogger(__name__)
+
+class TaskQueue:
+    """Manages task queue with dependency-aware scheduling."""
+    
+    def __init__(self, dependency_manager: DependencyManager):
+        self.dependency_manager = dependency_manager
+        self.ready_tasks: Dict[ResourceType, List[Task]] = {
+            ResourceType.CPU: [],
+            ResourceType.GPU: []
+        }
+        self.running_tasks: Dict[int, Task] = {}
+    
+    def generate_missing_tasks(self, db: Session) -> int:
+        """Generate tasks for all image-analysis combinations not in results."""
+        logger.info("Generating missing tasks...")
+        
+        # Get all images and analyses
+        images = db.query(Image).all()
+        analyses = db.query(Analysis).filter(Analysis.enabled == True).all()
+        
+        tasks_created = 0
+        
+        for image in images:
+            for analysis in analyses:
+                # Check if result already exists
+                from app.database import Result
+                existing_result = db.query(Result).filter(
+                    Result.image_id == image.id,
+                    Result.analysis_name == analysis.name,
+                    Result.analysis_version == analysis.version
+                ).first()
+                
+                if not existing_result:
+                    # Create new task
+                    task = Task(
+                        image_id=image.id,
+                        analysis_name=analysis.name,
+                        analysis_version=analysis.version,
+                        status=TaskStatus.PENDING,
+                        resource_type=self._determine_resource_type(analysis.name),
+                        priority=self._calculate_priority(analysis.name)
+                    )
+                    db.add(task)
+                    tasks_created += 1
+        
+        db.commit()
+        logger.info(f"Created {tasks_created} new tasks")
+        return tasks_created
+    
+    def _determine_resource_type(self, analysis_name: str) -> ResourceType:
+        """Determine resource type for an analysis based on name."""
+        # Simple heuristic - can be enhanced with configuration
+        gpu_keywords = ['gpu', 'cuda', 'tensorflow', 'pytorch', 'deep', 'neural', 'ml']
+        analysis_lower = analysis_name.lower()
+        
+        for keyword in gpu_keywords:
+            if keyword in analysis_lower:
+                return ResourceType.GPU
+        
+        return ResourceType.CPU
+    
+    def _calculate_priority(self, analysis_name: str) -> int:
+        """Calculate priority for an analysis."""
+        # Simple priority calculation - can be enhanced
+        # Higher priority for independent analyses
+        return 0
+    
+    def update_ready_tasks(self, db: Session):
+        """Update the ready task queues based on dependency completion."""
+        logger.debug("Updating ready task queues...")
+        
+        # Clear existing ready queues
+        self.ready_tasks[ResourceType.CPU].clear()
+        self.ready_tasks[ResourceType.GPU].clear()
+        
+        # Get all pending tasks
+        pending_tasks = db.query(Task).filter(Task.status == TaskStatus.PENDING).all()
+        
+        for task in pending_tasks:
+            if self.dependency_manager.is_task_ready(task.image_id, task.analysis_name, task.analysis_version, db):
+                # Mark task as ready
+                task.status = TaskStatus.READY
+                db.add(task)
+                
+                # Add to appropriate ready queue
+                self.ready_tasks[task.resource_type].append(task)
+        
+        db.commit()
+        
+        logger.info(f"Ready tasks: CPU={len(self.ready_tasks[ResourceType.CPU])}, GPU={len(self.ready_tasks[ResourceType.GPU])}")
+    
+    def get_next_task(self, resource_type: ResourceType) -> Optional[Task]:
+        """Get the next ready task for a resource type."""
+        if not self.ready_tasks[resource_type]:
+            return None
+        
+        # Simple FIFO for now - can be enhanced with priority queues
+        task = self.ready_tasks[resource_type].pop(0)
+        return task
+    
+    def mark_task_running(self, task: Task, worker_id: str, db: Session):
+        """Mark a task as running."""
+        task.status = TaskStatus.RUNNING
+        task.worker_id = worker_id
+        task.started_at = db.query(Task.created_at).first()[0]  # Use current timestamp
+        db.add(task)
+        db.commit()
+        
+        self.running_tasks[task.id] = task
+    
+    def mark_task_completed(self, task_id: int, result_document: Dict[str, Any], db: Session):
+        """Mark a task as completed with results."""
+        task = db.query(Task).filter(Task.id == task_id).first()
+        if not task:
+            logger.error(f"Task {task_id} not found")
+            return
+        
+        task.status = TaskStatus.COMPLETED
+        task.completed_at = db.query(Task.created_at).first()[0]  # Use current timestamp
+        
+        # Create result record
+        from app.database import Result
+        result = Result(
+            image_id=task.image_id,
+            analysis_name=task.analysis_name,
+            analysis_version=task.analysis_version,
+            document=result_document,
+            completed_successfully=True,
+            started_at=task.started_at,
+            completed_at=task.completed_at
+        )
+        db.add(result)
+        db.commit()
+        
+        # Update dependency manager
+        self.dependency_manager.mark_task_completed(task.image_id, task.analysis_name, task.analysis_version)
+        
+        # Remove from running tasks
+        if task.id in self.running_tasks:
+            del self.running_tasks[task.id]
+        
+        logger.info(f"Task {task_id} completed successfully")
+    
+    def mark_task_failed(self, task_id: int, error_message: str, db: Session):
+        """Mark a task as failed with error."""
+        task = db.query(Task).filter(Task.id == task_id).first()
+        if not task:
+            logger.error(f"Task {task_id} not found")
+            return
+        
+        task.status = TaskStatus.FAILED
+        task.completed_at = db.query(Task.created_at).first()[0]  # Use current timestamp
+        task.error_message = error_message
+        
+        # Create result record
+        from app.database import Result
+        result = Result(
+            image_id=task.image_id,
+            analysis_name=task.analysis_name,
+            analysis_version=task.analysis_version,
+            document=None,
+            completed_successfully=False,
+            error=error_message,
+            started_at=task.started_at,
+            completed_at=task.completed_at
+        )
+        db.add(result)
+        db.commit()
+        
+        # Remove from running tasks
+        if task.id in self.running_tasks:
+            del self.running_tasks[task.id]
+        
+        logger.error(f"Task {task_id} failed: {error_message}")
+    
+    def recover_running_tasks(self, db: Session):
+        """Recover tasks that were running when the system restarted."""
+        logger.info("Recovering running tasks...")
+        
+        running_tasks = db.query(Task).filter(Task.status == TaskStatus.RUNNING).all()
+        
+        for task in running_tasks:
+            task.status = TaskStatus.PENDING
+            task.worker_id = None
+            task.started_at = None
+            db.add(task)
+        
+        db.commit()
+        logger.info(f"Recovered {len(running_tasks)} running tasks")
+    
+    def get_queue_stats(self) -> Dict[str, int]:
+        """Get queue statistics."""
+        return {
+            "cpu_ready": len(self.ready_tasks[ResourceType.CPU]),
+            "gpu_ready": len(self.ready_tasks[ResourceType.GPU]),
+            "running": len(self.running_tasks)
+        } 
