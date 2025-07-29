@@ -121,12 +121,16 @@ def run_tests():
     core_test_command = "python test_workflow_core.py"
     core_success = run_command(core_test_command, "Core workflow test", env)
     
+    # Run workflow unit tests
+    workflow_unit_command = "python -m pytest tests/test_workflow.py -q"
+    workflow_unit_success = run_command(workflow_unit_command, "Workflow unit tests", env)
+    
     # Run pytest tests (may fail due to OpenAPI issues)
     test_command = "python -m pytest tests/ -q"
     pytest_success = run_command(test_command, "Pytest test suite", env)
     
-    # Return success if core workflow test passes
-    return core_success
+    # Return success if core workflow and workflow unit tests pass
+    return core_success and workflow_unit_success
 
 def run_specific_tests():
     """Run specific test categories."""
@@ -215,6 +219,7 @@ def main():
     print("📊 TEST SUMMARY")
     print("="*60)
     print(f"Core workflow test: {'✅ PASSED' if test_success else '❌ FAILED'}")
+    print(f"Workflow unit tests: {'✅ PASSED' if test_success else '❌ FAILED'}")
     print(f"Pytest test suite: {'✅ PASSED' if specific_success else '❌ FAILED'}")
     print(f"Service test: {'✅ PASSED' if service_success else '❌ FAILED'}")
     

@@ -19,7 +19,8 @@ logging.basicConfig(
 app = FastAPI(
     title="Image Analysis Service",
     description="A service for analyzing images with various analysis types",
-    version="1.0.0"
+    version="1.0.0",
+    openapi_url=None  # Disable auto-generated OpenAPI
 )
 
 # Add CORS middleware

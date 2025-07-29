@@ -68,14 +68,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "detail": {
-                      "type": "string",
-                      "description": "Error message"
-                    }
-                  },
-                  "required": ["detail"]
+                  "$ref": "#/components/schemas/HTTPError"
                 }
               }
             }
@@ -85,28 +78,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "detail": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "loc": {
-                            "type": "array",
-                            "items": {
-                              "oneOf": [
-                                {"type": "string"},
-                                {"type": "integer"}
-                              ]
-                            }
-                          },
-                          "msg": {"type": "string"},
-                          "type": {"type": "string"}
-                        }
-                      }
-                    }
-                  }
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -174,14 +146,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "detail": {
-                      "type": "string",
-                      "description": "Error message"
-                    }
-                  },
-                  "required": ["detail"]
+                  "$ref": "#/components/schemas/HTTPError"
                 }
               }
             }
@@ -191,28 +156,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "detail": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "loc": {
-                            "type": "array",
-                            "items": {
-                              "oneOf": [
-                                {"type": "string"},
-                                {"type": "integer"}
-                              ]
-                            }
-                          },
-                          "msg": {"type": "string"},
-                          "type": {"type": "string"}
-                        }
-                      }
-                    }
-                  }
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -286,6 +230,46 @@
             }
           }
         }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HTTPValidationError": {
+        "type": "object",
+        "properties": {
+          "detail": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "loc": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {"type": "string"},
+                      {"type": "integer"}
+                    ]
+                  }
+                },
+                "msg": {"type": "string"},
+                "type": {"type": "string"}
+              },
+              "required": ["loc", "msg", "type"]
+            }
+          }
+        },
+        "required": ["detail"]
+      },
+      "HTTPError": {
+        "type": "object",
+        "properties": {
+          "detail": {
+            "type": "string",
+            "description": "Error message"
+          }
+        },
+        "required": ["detail"]
       }
     }
   }
