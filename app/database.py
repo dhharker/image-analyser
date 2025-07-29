@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, Column, String, Integer, DateTime, Text, Boolean, JSON, PrimaryKeyConstraint, ForeignKey, Enum
+from sqlalchemy import create_engine, Column, String, Integer, DateTime, Text, Boolean, JSON, PrimaryKeyConstraint, ForeignKey, Enum, UniqueConstraint
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 from datetime import datetime, timezone
 import os
@@ -157,6 +157,11 @@ class Task(Base):
     # Dependency tracking
     dependency_status = Column(JSON, nullable=True)  # Track completion status of dependencies
     
+    # Define unique constraint for image+analysis combination
+    __table_args__ = (
+        UniqueConstraint('image_id', 'analysis_name', name='uq_task_image_analysis'),
+    )
+    
     # Relationships
     image = relationship("Image")
     analysis = relationship(
@@ -205,6 +210,11 @@ class Result(Base):
     # Success status and error information
     completed_successfully = Column(Boolean, default=False, nullable=False)
     error = Column(Text, nullable=True)
+    
+    # Define unique constraint for image+analysis combination
+    __table_args__ = (
+        UniqueConstraint('image_id', 'analysis_name', name='uq_result_image_analysis'),
+    )
     
     # Relationships
     image = relationship("Image", back_populates="results")

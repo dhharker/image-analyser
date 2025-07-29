@@ -136,17 +136,33 @@ class TaskQueue:
         task.status = TaskStatus.COMPLETED
         task.completed_at = db.query(Task.created_at).first()[0]  # Use current timestamp
         
-        # Create result record
+        # Check if result already exists
         from app.database import Result
-        result = Result(
-            image_id=task.image_id,
-            analysis_name=task.analysis_name,
-            document=result_document,
-            completed_successfully=True,
-            started_at=task.started_at,
-            completed_at=task.completed_at
-        )
-        db.add(result)
+        existing_result = db.query(Result).filter(
+            Result.image_id == task.image_id,
+            Result.analysis_name == task.analysis_name
+        ).first()
+        
+        if existing_result:
+            # Update existing result
+            existing_result.document = result_document
+            existing_result.completed_successfully = True
+            existing_result.completed_at = task.completed_at
+            db.add(existing_result)
+            logger.info(f"Updated existing result for task {task_id}")
+        else:
+            # Create new result record
+            result = Result(
+                image_id=task.image_id,
+                analysis_name=task.analysis_name,
+                document=result_document,
+                completed_successfully=True,
+                started_at=task.started_at,
+                completed_at=task.completed_at
+            )
+            db.add(result)
+            logger.info(f"Created new result for task {task_id}")
+        
         db.commit()
         
         # Update dependency manager
