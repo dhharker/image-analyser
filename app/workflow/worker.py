@@ -48,26 +48,23 @@ class WorkerProcess:
             try:
                 # Get next task
                 resource_type = ResourceType.CPU if self.worker_type == WorkerType.CPU else ResourceType.GPU
-                task = self.task_queue.get_next_task(resource_type)
-                
-                if task:
-                    self._execute_task(task)
-                else:
-                    # No tasks available, try to update ready tasks
-                    db = next(get_db())
-                    try:
-                        self.task_queue.update_ready_tasks(db)
-                    finally:
-                        db.close()
-                    
-                    # Check again after update
-                    task = self.task_queue.get_next_task(resource_type)
+                db = next(get_db())
+                try:
+                    task = self.task_queue.get_next_task(resource_type, db)
                     if task:
                         self._execute_task(task)
                     else:
-                        # Still no tasks, sleep briefly
-                        time.sleep(1)
-                    
+                        # No tasks available, try to update ready tasks
+                        self.task_queue.update_ready_tasks(db)
+                        # Check again after update
+                        task = self.task_queue.get_next_task(resource_type, db)
+                        if task:
+                            self._execute_task(task)
+                        else:
+                            # Still no tasks, sleep briefly
+                            time.sleep(1)
+                finally:
+                    db.close()
             except Exception as e:
                 logger.error(f"Worker {self.worker_id} error: {str(e)}")
                 time.sleep(5)  # Wait before retrying
@@ -78,7 +75,7 @@ class WorkerProcess:
         try:
             # Mark task as running
             self.current_task = task
-            self.task_queue.mark_task_running(task, self.worker_id, db)
+            self.task_queue.mark_task_running(task.id, self.worker_id, db)
             
             # Update worker status
             self._update_worker_status(WorkerStatus.ACTIVE, task.id, db)
@@ -94,6 +91,7 @@ class WorkerProcess:
             
         except Exception as e:
             logger.error(f"Task {task.id} failed: {str(e)}")
+            logger.error(e)
             
             # Mark task as failed
             self.task_queue.mark_task_failed(task.id, str(e), db)

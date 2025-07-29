@@ -122,19 +122,15 @@ class WorkflowManager:
                 try:
                     # Update ready tasks
                     self.task_queue.update_ready_tasks(db)
-                    
                     # Clean up dead workers
                     self.worker_pool.cleanup_dead_workers(db)
-                    
                     # Log statistics
                     self._log_statistics(db)
-                    
+                    # No need to fetch tasks here, workers will fetch using session
                 finally:
                     db.close()
-                
                 # Sleep before next check
                 time.sleep(self.config.dependency_check_interval)
-                
             except Exception as e:
                 logger.error(f"Monitor loop error: {str(e)}")
                 time.sleep(10)  # Wait before retrying

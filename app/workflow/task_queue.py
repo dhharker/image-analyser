@@ -11,11 +11,11 @@ class TaskQueue:
     
     def __init__(self, dependency_manager: DependencyManager):
         self.dependency_manager = dependency_manager
-        self.ready_tasks: Dict[ResourceType, List[Task]] = {
+        self.ready_tasks: Dict[ResourceType, List[int]] = {
             ResourceType.CPU: [],
             ResourceType.GPU: []
         }
-        self.running_tasks: Dict[int, Task] = {}
+        self.running_tasks: Dict[int, bool] = {}
     
     def generate_missing_tasks(self, db: Session) -> int:
         """Generate tasks for all image-analysis combinations not in results."""
@@ -80,7 +80,7 @@ class TaskQueue:
         return 0
     
     def update_ready_tasks(self, db: Session):
-        """Update the ready task queues based on dependency completion."""
+        """Update the ready task queues based on dependency completion. Store only task IDs in the queues."""
         logger.debug("Updating ready task queues...")
         
         # Clear existing ready queues
@@ -100,31 +100,35 @@ class TaskQueue:
         ready_tasks = db.query(Task).filter(Task.status == TaskStatus.READY).all()
         
         for task in ready_tasks:
-            # Add to appropriate ready queue
-            self.ready_tasks[task.resource_type].append(task)
+            # Add only the task ID to the appropriate ready queue
+            self.ready_tasks[task.resource_type].append(task.id)
         
         db.commit()
         
         logger.info(f"Ready tasks: CPU={len(self.ready_tasks[ResourceType.CPU])}, GPU={len(self.ready_tasks[ResourceType.GPU])}")
     
-    def get_next_task(self, resource_type: ResourceType) -> Optional[Task]:
-        """Get the next ready task for a resource type."""
+    def get_next_task(self, resource_type: ResourceType, db: Session = None):
+        """Get the next ready task for the given resource type. Fetches the Task from the DB using the current session."""
         if not self.ready_tasks[resource_type]:
             return None
-        
-        # Simple FIFO for now - can be enhanced with priority queues
-        task = self.ready_tasks[resource_type].pop(0)
-        return task
+        task_id = self.ready_tasks[resource_type].pop(0)
+        # Always require a session to fetch the Task
+        if db is None:
+            raise ValueError("A database session must be provided to fetch the next task.")
+        return db.query(Task).get(task_id)
     
-    def mark_task_running(self, task: Task, worker_id: str, db: Session):
+    def mark_task_running(self, task_id: int, worker_id: str, db: Session):
         """Mark a task as running."""
+        task = db.query(Task).filter(Task.id == task_id).first()
+        if not task:
+            logger.error(f"Task {task_id} not found")
+            return
         task.status = TaskStatus.RUNNING
         task.worker_id = worker_id
         task.started_at = db.query(Task.created_at).first()[0]  # Use current timestamp
         db.add(task)
         db.commit()
-        
-        self.running_tasks[task.id] = task
+        self.running_tasks[task.id] = True
     
     def mark_task_completed(self, task_id: int, result_document: Dict[str, Any], db: Session):
         """Mark a task as completed with results."""
@@ -227,3 +231,7 @@ class TaskQueue:
             "gpu_ready": len(self.ready_tasks[ResourceType.GPU]),
             "running": len(self.running_tasks)
         } 
+
+    def fetch_task_by_id(self, task_id: int, db: Session):
+        """Fetch a Task by its ID using the provided session."""
+        return db.query(Task).get(task_id) 
