@@ -280,6 +280,71 @@
         }
       }
     },
+    "/images/{image_id}/results": {
+      "get": {
+        "summary": "Get analysis results for an image",
+        "description": "Returns all analysis results for the specified image.",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "description": "SHA256 hash identifier of the image",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Analysis results for the image",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "image_id": { "type": "string", "description": "SHA256 hash identifier for the image" },
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "analysis_name": { "type": "string", "description": "Name of the analysis" },
+                          "status": { "type": "string", "enum": ["completed", "failed", "running", "pending"], "description": "Status of the analysis" },
+                          "started_at": { "type": "string", "format": "date-time", "description": "When the analysis started" },
+                          "completed_at": { "type": "string", "format": "date-time", "description": "When the analysis completed" },
+                          "result": { "type": ["object", "array"], "description": "Analysis result data" },
+                          "error": { "type": "string", "description": "Error message if analysis failed" }
+                        },
+                        "required": ["analysis_name", "status"]
+                      }
+                    }
+                  },
+                  "required": ["image_id", "results"]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Image not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPError" }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error - invalid image ID format",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPValidationError" }
+              }
+            }
+          }
+        }
+      }
+    },
     "/openapi.json": {
       "get": {
         "summary": "Get OpenAPI specification",

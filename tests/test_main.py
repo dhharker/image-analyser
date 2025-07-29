@@ -10,6 +10,7 @@ import os
 import time
 from PIL import Image as PILImage
 import io
+import numpy as np
 
 @pytest.fixture(autouse=True)
 def setup_database():
@@ -488,3 +489,119 @@ class TestQueueStatus:
         
         # OpenAPI validation
         validator.validate_request("GET", "/queue") 
+
+class TestImageAnalysisWorkflow:
+    """Tests for image upload and analysis workflow."""
+    def test_upload_triggers_analysis_tasks(self, client, sample_images, validator):
+        """Test that uploading a new image creates and processes analysis tasks."""
+        # Upload a new image
+        filename = list(sample_images.keys())[0]
+        content_type = "image/jpeg" if filename.lower().endswith((".jpg", ".jpeg")) else "image/png"
+        files = {"file": (filename, sample_images[filename], content_type)}
+        
+        # Upload the image
+        response = client.post("/images", files=files)
+        assert response.status_code == 200
+        upload_data = response.json()
+        image_id = upload_data["image_id"]
+        
+        # Wait a moment for task processing
+        import time
+        time.sleep(2)
+        
+        # Check that tasks were created for this image
+        from app.database import get_db, Task, TaskStatus
+        db = next(get_db())
+        try:
+            tasks = db.query(Task).filter(Task.image_id == image_id).all()
+            assert len(tasks) >= 1, f"Expected at least 1 task, got {len(tasks)}"
+            
+            # Check that at least one task has been processed (not just pending)
+            processed_tasks = [t for t in tasks if t.status in [TaskStatus.COMPLETED, TaskStatus.RUNNING, TaskStatus.READY]]
+            assert len(processed_tasks) >= 1, f"Expected at least 1 processed task, got {len(processed_tasks)}"
+            
+            # Check task statuses
+            task_statuses = [t.status.value for t in tasks]
+            print(f"Task statuses for image {image_id}: {task_statuses}")
+            
+        finally:
+            db.close()
+        
+        # Check queue status to see if workers are processing
+        queue_response = client.get("/queue")
+        assert queue_response.status_code == 200
+        queue_data = queue_response.json()
+        
+        # Verify queue structure
+        assert "workers" in queue_data
+        assert "queue" in queue_data
+        
+        # Check that there are workers available
+        workers = queue_data["workers"]
+        total_workers = workers["cpu"]["total"] + workers["gpu"]["total"]
+        assert total_workers > 0, "No workers available"
+        
+        # Check that tasks are being processed
+        queue_stats = queue_data["queue"]
+        total_tasks = queue_stats["total"]
+        assert total_tasks > 0, "No tasks in queue" 
+
+class TestImageResults:
+    """Tests for GET /images/{image_id}/results endpoint (analysis results)."""
+    def test_get_image_results(self, client, sample_images, validator):
+        """Test getting analysis results for an image."""
+        # Create a unique test image to ensure it's new
+        import io
+        from PIL import Image as PILImage
+        import numpy as np
+        import hashlib
+        
+        # Create a unique test image
+        img_array = np.random.randint(0, 255, (100, 100, 3), dtype=np.uint8)
+        test_img = PILImage.fromarray(img_array)
+        
+        # Save to bytes
+        img_bytes = io.BytesIO()
+        test_img.save(img_bytes, format='JPEG')
+        img_content = img_bytes.getvalue()
+        
+        # Generate unique filename
+        unique_hash = hashlib.sha256(img_content).hexdigest()[:8]
+        filename = f"test_unique_{unique_hash}.jpg"
+        
+        # Upload the unique image
+        files = {"file": (filename, img_content, "image/jpeg")}
+        upload_resp = client.post("/images", files=files)
+        assert upload_resp.status_code == 200
+        image_id = upload_resp.json()["image_id"]
+        
+        # Wait for analysis to complete
+        import time
+        time.sleep(5)  # Give more time for analysis
+        
+        # Get results
+        response = client.get(f"/images/{image_id}/results")
+        assert response.status_code == 200
+        data = response.json()
+        
+        # Check structure
+        assert "image_id" in data
+        assert "results" in data
+        assert data["image_id"] == image_id
+        assert isinstance(data["results"], list)
+        
+        # Check that we have results
+        assert len(data["results"]) >= 1, "Expected at least one analysis result"
+        
+        # Check result structure
+        for result in data["results"]:
+            assert "analysis_name" in result
+            assert "status" in result
+            assert result["status"] in ["completed", "failed", "running", "pending"]
+            
+            # If completed, should have result data
+            if result["status"] == "completed":
+                assert "result" in result, f"Completed analysis {result['analysis_name']} should have result data"
+        
+        # OpenAPI validation
+        validator.validate_request("GET", f"/images/{image_id}/results") 

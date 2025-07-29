@@ -12,9 +12,24 @@ from app.workflow.manager import WorkflowManager
 @pytest.fixture
 def client():
     """Test client for the FastAPI application."""
-    # Ensure the workflow manager is set for tests
-    if not hasattr(app.state, 'workflow_manager'):
-        app.state.workflow_manager = WorkflowManager()
+    # Ensure database tables are created
+    from app.database import Base, engine
+    Base.metadata.create_all(bind=engine)
+    
+    # Always create a fresh workflow manager for each test
+    # Register analyses first
+    from app.analysis_registry import register_analyses
+    register_analyses()
+    
+    # Stop existing workflow manager if it exists
+    if hasattr(app.state, 'workflow_manager'):
+        app.state.workflow_manager.stop()
+    
+    # Start workflow manager
+    workflow_manager = WorkflowManager()
+    workflow_manager.start()
+    app.state.workflow_manager = workflow_manager
+    
     return TestClient(app)
 
 @pytest.fixture

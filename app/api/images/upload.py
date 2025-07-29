@@ -70,35 +70,31 @@ async def upload_image(file: UploadFile, db: Session = Depends(get_db), request:
     # Check if image already exists
     existing_image = db.query(Image).filter(Image.id == image_hash).first()
     if existing_image:
-        return {
-            "image_id": existing_image.id,
-            "original_filename": existing_image.original_filename,
-            "content_type": existing_image.content_type,
-            "size_bytes": existing_image.size_bytes,
-            "uploaded_at": existing_image.uploaded_at.isoformat()
-        }
+        db_image = existing_image
+    else:
+        # Save file to disk
+        file_extension = SUPPORTED_FORMATS[file.content_type]
+        filename = f"{image_hash}{file_extension}"
+        file_path = UPLOAD_DIR / filename
+        
+        with open(file_path, "wb") as f:
+            f.write(content)
+        
+        # Save to database
+        db_image = Image(
+            id=image_hash,
+            original_filename=file.filename,
+            file_extension=file_extension,
+            content_type=file.content_type,
+            size_bytes=len(content),
+            file_path=str(file_path)
+        )
+        
+        db.add(db_image)
+        db.commit()
+        db.refresh(db_image)
     
-    # Save file to disk
-    file_extension = SUPPORTED_FORMATS[file.content_type]
-    filename = f"{image_hash}{file_extension}"
-    file_path = UPLOAD_DIR / filename
-    
-    with open(file_path, "wb") as f:
-        f.write(content)
-    
-    # Save to database
-    db_image = Image(
-        id=image_hash,
-        original_filename=file.filename,
-        file_extension=file_extension,
-        content_type=file.content_type,
-        size_bytes=len(content),
-        file_path=str(file_path)
-    )
-    
-    db.add(db_image)
-    db.commit()
-    db.refresh(db_image)
+
 
     # Immediately create analysis tasks for this image
     workflow_manager = request.app.state.workflow_manager if request else None

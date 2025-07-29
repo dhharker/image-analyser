@@ -128,7 +128,8 @@ class TaskQueue:
             return
         task.status = TaskStatus.RUNNING
         task.worker_id = worker_id
-        task.started_at = db.query(Task.created_at).first()[0]  # Use current timestamp
+        from datetime import datetime, timezone
+        task.started_at = datetime.now(timezone.utc)
         db.add(task)
         db.commit()
         self.running_tasks[task.id] = True
@@ -141,7 +142,8 @@ class TaskQueue:
             return
         
         task.status = TaskStatus.COMPLETED
-        task.completed_at = db.query(Task.created_at).first()[0]  # Use current timestamp
+        from datetime import datetime, timezone
+        task.completed_at = datetime.now(timezone.utc)
         
         # Check if result already exists
         from app.database import Result
@@ -189,7 +191,8 @@ class TaskQueue:
             return
         
         task.status = TaskStatus.FAILED
-        task.completed_at = db.query(Task.created_at).first()[0]  # Use current timestamp
+        from datetime import datetime, timezone
+        task.completed_at = datetime.now(timezone.utc)
         task.error_message = error_message
         
         # Create result record

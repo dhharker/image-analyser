@@ -32,6 +32,10 @@ class WorkflowManager:
         
         logger.info("Starting workflow engine...")
         
+        # Ensure database tables are created
+        from app.database import Base, engine
+        Base.metadata.create_all(bind=engine)
+        
         # Initialize database
         db = next(get_db())
         try:

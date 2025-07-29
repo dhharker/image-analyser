@@ -108,7 +108,8 @@ class WorkerProcess:
         worker = db.query(Worker).filter(Worker.id == self.worker_id).first()
         if worker:
             worker.status = status
-            worker.last_heartbeat = db.query(Worker.last_heartbeat).first()[0]  # Use current timestamp
+            from datetime import datetime, timezone
+            worker.last_heartbeat = datetime.now(timezone.utc)
             worker.current_task_id = current_task_id
             db.add(worker)
             db.commit()
