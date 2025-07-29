@@ -2,7 +2,10 @@ import json
 from typing import Dict, Any, Optional
 from openapi_spec_validator import validate
 from openapi_spec_validator.readers import read_from_filename
-from jsonschema import validate as json_validate, ValidationError
+from jsonschema import validate as json_validate, ValidationError, Draft202012Validator
+from jsonschema.validators import extend
+from referencing import Registry, Resource
+from referencing.jsonschema import DRAFT202012
 import requests
 from fastapi.testclient import TestClient
 
@@ -136,7 +139,22 @@ class OpenAPIValidator:
             if schema and response.content:
                 try:
                     response_data = response.json()
-                    json_validate(response_data, schema)
+                    # Resolve the schema reference if it's a $ref
+                    if isinstance(schema, dict) and "$ref" in schema:
+                        ref_path = schema["$ref"]
+                        if ref_path.startswith("#/components/schemas/"):
+                            schema_name = ref_path.split("/")[-1]
+                            if "components" in self.spec and "schemas" in self.spec["components"]:
+                                resolved_schema = self.spec["components"]["schemas"].get(schema_name)
+                                if resolved_schema:
+                                    schema = resolved_schema
+                    
+                    # Create a validator that can resolve references
+                    registry = Registry().with_resources([
+                        ("", Resource.from_contents(self.spec, DRAFT202012))
+                    ])
+                    validator = Draft202012Validator(schema, registry=registry)
+                    validator.validate(response_data)
                 except json.JSONDecodeError:
                     raise ValidationError("Response is not valid JSON")
                 except ValidationError as e:
