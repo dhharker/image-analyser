@@ -37,16 +37,25 @@ class TaskQueue:
                 ).first()
                 
                 if not existing_result:
-                    # Create new task
-                    task = Task(
-                        image_id=image.id,
-                        analysis_name=analysis.name,
-                        status=TaskStatus.PENDING,
-                        resource_type=self._determine_resource_type(analysis.name),
-                        priority=self._calculate_priority(analysis.name)
-                    )
-                    db.add(task)
-                    tasks_created += 1
+                    # Check if task already exists for this image+analysis combination
+                    existing_task = db.query(Task).filter(
+                        Task.image_id == image.id,
+                        Task.analysis_name == analysis.name
+                    ).first()
+                    
+                    if not existing_task:
+                        # Create new task
+                        task = Task(
+                            image_id=image.id,
+                            analysis_name=analysis.name,
+                            status=TaskStatus.PENDING,
+                            resource_type=self._determine_resource_type(analysis.name),
+                            priority=self._calculate_priority(analysis.name)
+                        )
+                        db.add(task)
+                        tasks_created += 1
+                    else:
+                        logger.debug(f"Task already exists for image {image.id} and analysis {analysis.name}")
         
         db.commit()
         logger.info(f"Created {tasks_created} new tasks")
@@ -78,7 +87,7 @@ class TaskQueue:
         self.ready_tasks[ResourceType.CPU].clear()
         self.ready_tasks[ResourceType.GPU].clear()
         
-        # Get all pending tasks
+        # Get all pending tasks and check if they're ready
         pending_tasks = db.query(Task).filter(Task.status == TaskStatus.PENDING).all()
         
         for task in pending_tasks:
@@ -86,9 +95,13 @@ class TaskQueue:
                 # Mark task as ready
                 task.status = TaskStatus.READY
                 db.add(task)
-                
-                # Add to appropriate ready queue
-                self.ready_tasks[task.resource_type].append(task)
+        
+        # Get all ready tasks (including newly promoted ones)
+        ready_tasks = db.query(Task).filter(Task.status == TaskStatus.READY).all()
+        
+        for task in ready_tasks:
+            # Add to appropriate ready queue
+            self.ready_tasks[task.resource_type].append(task)
         
         db.commit()
         
