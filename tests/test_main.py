@@ -7,6 +7,9 @@ from app.database import get_db, Image, engine, Base
 from tests.openapi_validator import OpenAPIValidator
 import tempfile
 import os
+import time
+from PIL import Image as PILImage
+import io
 
 @pytest.fixture(autouse=True)
 def setup_database():
@@ -386,3 +389,38 @@ class TestIntegration:
         spec = response.json()
         assert "openapi" in spec
         assert "paths" in spec 
+
+class TestImageThumbnail:
+    """Tests for GET /images/{image_id}/thumb.jpg endpoint (thumbnail generation and caching)."""
+    def test_thumbnail_generation_and_caching(self, client, sample_images, tmp_path):
+        # Upload an image
+        filename = list(sample_images.keys())[0]
+        content_type = "image/jpeg" if filename.lower().endswith((".jpg", ".jpeg")) else "image/png"
+        files = {"file": (filename, sample_images[filename], content_type)}
+        upload_resp = client.post("/images", files=files)
+        assert upload_resp.status_code == 200
+        image_id = upload_resp.json()["image_id"]
+        thumb_path = os.path.join("uploads", f"{image_id}_thumb.jpg")
+        # Ensure thumbnail does not exist yet
+        if os.path.exists(thumb_path):
+            os.remove(thumb_path)
+        assert not os.path.exists(thumb_path)
+        # Request thumbnail (should generate and cache)
+        resp1 = client.get(f"/images/{image_id}/thumb.jpg")
+        assert resp1.status_code == 200
+        assert resp1.headers["content-type"].startswith("image/jpeg")
+        # File should now exist
+        assert os.path.exists(thumb_path)
+        size1 = os.path.getsize(thumb_path)
+        # Request thumbnail again (should return cached file)
+        time.sleep(0.1)  # Ensure file system timestamp difference if needed
+        resp2 = client.get(f"/images/{image_id}/thumb.jpg")
+        assert resp2.status_code == 200
+        assert resp2.headers["content-type"].startswith("image/jpeg")
+        size2 = os.path.getsize(thumb_path)
+        # The file should not have changed
+        assert size1 == size2
+        assert resp1.content == resp2.content
+        # Check that the returned image is 400x400px
+        img = PILImage.open(io.BytesIO(resp1.content))
+        assert img.size == (400, 400) 
