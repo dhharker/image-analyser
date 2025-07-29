@@ -8,6 +8,7 @@ from app.workflow.manager import WorkflowManager
 import logging
 import threading
 import time
+from contextlib import asynccontextmanager
 
 # Configure logging
 logging.basicConfig(
@@ -16,12 +17,44 @@ logging.basicConfig(
 )
 
 # Create FastAPI app
-app = FastAPI(
-    title="Image Analysis Service",
-    description="A service for analyzing images with various analysis types",
-    version="1.0.0",
-    openapi_url=None  # Disable auto-generated OpenAPI
-)
+workflow_manager: WorkflowManager = None
+workflow_thread: threading.Thread = None
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Lifespan context for FastAPI startup and shutdown events."""
+    global workflow_manager, workflow_thread
+    # Startup logic
+    logging.info("Starting Image Analysis Service...")
+    try:
+        from app.database_populator import auto_populate_if_enabled
+        auto_populate_if_enabled()
+    except Exception as e:
+        logging.error(f"Failed to auto-populate database: {e}")
+    try:
+        from app.analysis_registry import register_analyses
+        registration_results = register_analyses()
+        logging.info(f"Analysis registration results: {registration_results}")
+    except Exception as e:
+        logging.error(f"Failed to register analyses: {e}")
+    workflow_manager = WorkflowManager()
+    def start_workflow():
+        try:
+            workflow_manager.start()
+        except Exception as e:
+            logging.error(f"Failed to start workflow engine: {e}")
+    workflow_thread = threading.Thread(target=start_workflow, daemon=True)
+    workflow_thread.start()
+    time.sleep(2)
+    logging.info("Image Analysis Service started successfully")
+    yield
+    # Shutdown logic
+    logging.info("Stopping Image Analysis Service...")
+    if workflow_manager:
+        workflow_manager.stop()
+    logging.info("Image Analysis Service stopped")
+
+app = FastAPI(lifespan=lifespan)
 
 # Add CORS middleware
 app.add_middleware(
@@ -37,60 +70,6 @@ from app.api.router import router
 app.include_router(router)
 
 # Global workflow manager
-workflow_manager: WorkflowManager = None
-workflow_thread: threading.Thread = None
-
-@app.on_event("startup")
-async def startup_event():
-    """Startup event - initialize workflow engine and auto-populate database if enabled."""
-    global workflow_manager, workflow_thread
-    
-    logging.info("Starting Image Analysis Service...")
-    
-    # Auto-populate database if enabled
-    try:
-        from app.database_populator import auto_populate_if_enabled
-        auto_populate_if_enabled()
-    except Exception as e:
-        logging.error(f"Failed to auto-populate database: {e}")
-    
-    # Register all analysis modules
-    try:
-        from app.analysis_registry import register_analyses
-        registration_results = register_analyses()
-        logging.info(f"Analysis registration results: {registration_results}")
-    except Exception as e:
-        logging.error(f"Failed to register analyses: {e}")
-    
-    # Initialize workflow manager
-    workflow_manager = WorkflowManager()
-    
-    # Start workflow engine in a separate thread
-    def start_workflow():
-        try:
-            workflow_manager.start()
-        except Exception as e:
-            logging.error(f"Failed to start workflow engine: {e}")
-    
-    workflow_thread = threading.Thread(target=start_workflow, daemon=True)
-    workflow_thread.start()
-    
-    # Wait a bit for workflow to initialize
-    time.sleep(2)
-    
-    logging.info("Image Analysis Service started successfully")
-
-@app.on_event("shutdown")
-async def shutdown_event():
-    """Shutdown event - stop workflow engine."""
-    global workflow_manager
-    
-    logging.info("Stopping Image Analysis Service...")
-    
-    if workflow_manager:
-        workflow_manager.stop()
-    
-    logging.info("Image Analysis Service stopped")
 
 # Add workflow status endpoint
 @app.get("/workflow/status")
