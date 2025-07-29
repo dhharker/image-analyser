@@ -107,6 +107,17 @@
               "maximum": 100,
               "default": 20
             }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Sort order for images by upload time",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["asc", "desc"],
+              "default": "desc"
+            }
           }
         ],
         "responses": {
@@ -120,6 +131,7 @@
                     "page": { "type": "integer" },
                     "page_size": { "type": "integer" },
                     "total": { "type": "integer", "description": "Total number of images" },
+                    "total_pages": { "type": "integer", "description": "Total number of pages" },
                     "images": {
                       "type": "array",
                       "items": {
@@ -135,7 +147,7 @@
                       }
                     }
                   },
-                  "required": ["page", "page_size", "total", "images"]
+                  "required": ["page", "page_size", "total", "total_pages", "images"]
                 }
               }
             }
