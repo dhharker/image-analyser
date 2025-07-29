@@ -3,6 +3,44 @@ from typing import List, Tuple, Union
 from PIL import Image
 import numpy as np
 
+# Analysis metadata
+name = "colors"
+description = "Analyse the dominant colours in an image using K-means clustering"
+version = "1.0.0"
+author = "Image Analysis Service"
+tags = ["colors", "clustering", "image-analysis"]
+enabled = True
+
+# Input schema (optional - for complex inputs)
+input_schema = {
+    "type": "object",
+    "properties": {
+        "image_path": {
+            "type": "string",
+            "description": "Path to the image file to analyze"
+        }
+    },
+    "required": ["image_path"]
+}
+
+# Output schema (required)
+output_schema = {
+    "type": "array",
+    "items": {
+        "type": "array",
+        "items": [
+            {"type": "string", "description": "Hex color code"},
+            {"type": "number", "description": "Proportion of this color in the image"}
+        ],
+        "minItems": 2,
+        "maxItems": 2
+    },
+    "description": "List of dominant colors with their proportions"
+}
+
+# Dependencies (empty list for independent analysis)
+dependencies = []
+
 
 def analyse_image_colors(image_path: str) -> Union[List[Tuple[str, float]], dict]:
     """

@@ -85,15 +85,28 @@ class AnalysisExecutor:
             
             module = self.analysis_cache[module_path]
             
-            # Look for the analysis function
-            if hasattr(module, 'analyse_image_colors'):
-                # For the color analyser
-                result = module.analyse_image_colors(inputs["image_path"])
-            elif hasattr(module, 'analyse_image'):
-                # Generic analysis function
-                result = module.analyse_image(inputs)
-            else:
-                raise ValueError(f"No analysis function found in {module_path}")
+            # Look for the analysis function - try different naming patterns
+            analysis_functions = [
+                f'analyse_image_{analysis_name}',  # analyse_image_colors, analyse_image_brightness
+                'analyse_image',  # Generic function
+                'analyze_image',  # Alternative spelling
+                'process_image'   # Generic processing function
+            ]
+            
+            result = None
+            for func_name in analysis_functions:
+                if hasattr(module, func_name):
+                    func = getattr(module, func_name)
+                    if func_name == 'analyse_image':
+                        # Generic function takes full inputs dict
+                        result = func(inputs)
+                    else:
+                        # Specific functions take image_path
+                        result = func(inputs["image_path"])
+                    break
+            
+            if result is None:
+                raise ValueError(f"No analysis function found in {module_path}. Expected one of: {analysis_functions}")
             
             # Handle error results
             if isinstance(result, dict) and "error" in result:

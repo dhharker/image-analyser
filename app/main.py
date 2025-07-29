@@ -54,6 +54,14 @@ async def startup_event():
     except Exception as e:
         logging.error(f"Failed to auto-populate database: {e}")
     
+    # Register all analysis modules
+    try:
+        from app.analysis_registry import register_analyses
+        registration_results = register_analyses()
+        logging.info(f"Analysis registration results: {registration_results}")
+    except Exception as e:
+        logging.error(f"Failed to register analyses: {e}")
+    
     # Initialize workflow manager
     workflow_manager = WorkflowManager()
     
@@ -99,4 +107,29 @@ async def get_analysis_status(image_id: str):
     if workflow_manager:
         return workflow_manager.get_analysis_status(image_id)
     else:
-        return {"error": "Workflow manager not initialized"} 
+        return {"error": "Workflow manager not initialized"}
+
+@app.get("/analyses")
+async def get_registered_analyses():
+    """Get all registered analyses."""
+    try:
+        from app.analysis_registry import analysis_registry
+        return {
+            "analyses": analysis_registry.get_registered_analyses(),
+            "count": len(analysis_registry.get_registered_analyses())
+        }
+    except Exception as e:
+        return {"error": f"Failed to get registered analyses: {str(e)}"}
+
+@app.get("/analyses/{analysis_name}")
+async def get_analysis_info(analysis_name: str):
+    """Get information about a specific analysis."""
+    try:
+        from app.analysis_registry import analysis_registry
+        info = analysis_registry.get_analysis_info(analysis_name)
+        if info:
+            return info
+        else:
+            return {"error": f"Analysis '{analysis_name}' not found"}
+    except Exception as e:
+        return {"error": f"Failed to get analysis info: {str(e)}"} 
