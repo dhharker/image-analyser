@@ -30,7 +30,20 @@ A Python web service for uploading and analyzing images with support for arbitra
 
 2. **Run the service**:
    ```bash
+   # Option 1: Using the convenience script (recommended)
+   python run_app.py
+   
+   # Option 2: Manual uvicorn command
+   source venv/bin/activate
    uvicorn app.main:app --reload
+   ```
+   
+   **Script Options:**
+   ```bash
+   python run_app.py --help                    # Show all options
+   python run_app.py --port 8080              # Run on port 8080
+   python run_app.py --host 0.0.0.0          # Bind to all interfaces
+   python run_app.py --no-reload              # Disable auto-reload
    ```
 
 3. **Run tests**:
