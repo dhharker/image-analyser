@@ -7,10 +7,14 @@ import os
 from pathlib import Path
 from PIL import Image as PILImage
 import io
+from app.workflow.manager import WorkflowManager
 
 @pytest.fixture
 def client():
     """Test client for the FastAPI application."""
+    # Ensure the workflow manager is set for tests
+    if not hasattr(app.state, 'workflow_manager'):
+        app.state.workflow_manager = WorkflowManager()
     return TestClient(app)
 
 @pytest.fixture

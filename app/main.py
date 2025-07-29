@@ -39,6 +39,7 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logging.error(f"Failed to register analyses: {e}")
     workflow_manager = WorkflowManager()
+    app.state.workflow_manager = workflow_manager
     def start_workflow():
         try:
             workflow_manager.start()

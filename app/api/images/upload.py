@@ -1,4 +1,4 @@
-from fastapi import UploadFile, HTTPException, Depends
+from fastapi import UploadFile, HTTPException, Depends, Request
 from sqlalchemy.orm import Session
 from app.database import get_db, Image
 from app.api.router import router
@@ -23,7 +23,7 @@ SUPPORTED_FORMATS = {
 }
 
 @router.post("/images")
-async def upload_image(file: UploadFile, db: Session = Depends(get_db)):
+async def upload_image(file: UploadFile, db: Session = Depends(get_db), request: Request = None):
     """
     Upload an image for analysis.
     
@@ -99,7 +99,32 @@ async def upload_image(file: UploadFile, db: Session = Depends(get_db)):
     db.add(db_image)
     db.commit()
     db.refresh(db_image)
-    
+
+    # Immediately create analysis tasks for this image
+    workflow_manager = request.app.state.workflow_manager if request else None
+    if workflow_manager is not None:
+        db2 = get_db()
+        session = next(db2)
+        try:
+            analyses = session.query(__import__('app.database', fromlist=['Analysis']).Analysis).filter_by(enabled=True).all()
+            Task = __import__('app.database', fromlist=['Task']).Task
+            TaskStatus = __import__('app.database', fromlist=['TaskStatus']).TaskStatus
+            for analysis in analyses:
+                existing_task = session.query(Task).filter(Task.image_id == db_image.id, Task.analysis_name == analysis.name).first()
+                if not existing_task:
+                    task = Task(
+                        image_id=db_image.id,
+                        analysis_name=analysis.name,
+                        status=TaskStatus.PENDING,
+                        resource_type=workflow_manager.task_queue._determine_resource_type(analysis.name),
+                        priority=workflow_manager.task_queue._calculate_priority(analysis.name)
+                    )
+                    session.add(task)
+            session.commit()
+            workflow_manager.task_queue.update_ready_tasks(session)
+        finally:
+            session.close()
+
     return {
         "image_id": db_image.id,
         "original_filename": db_image.original_filename,
