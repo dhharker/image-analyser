@@ -1,0 +1,2 @@
+convenience:
+  - auto_populate_database: true

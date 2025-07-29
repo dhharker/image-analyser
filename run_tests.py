@@ -161,7 +161,10 @@ def run_service_test():
     # Get virtual environment
     env = activate_venv()
     
-    # Start service in background
+    # Add test environment variable
+    env["PYTEST_CURRENT_TEST"] = "service_test"
+    
+    # Start service in background with test environment
     start_command = "python -m uvicorn app.main:app --port 8001 --no-access-log"
     process = run_background_command(start_command, "Service", env)
     

@@ -43,4 +43,5 @@ htmlcov/
 
 # OS
 .DS_Store
-Thumbs.db 
+Thumbs.db image_analysis.db
+image_analysis.db-journal

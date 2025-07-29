@@ -58,7 +58,6 @@ def check_environment():
         import sqlalchemy
         import yaml
         import numpy
-        import sklearn
         
         print("✅ All required packages are installed")
         return True
@@ -80,9 +79,14 @@ def run_app(host="127.0.0.1", port=8000, reload=True):
     # Get virtual environment
     env = activate_venv()
     
-    # Build uvicorn command
+    # Build uvicorn command using virtual environment Python
+    venv_python = Path("venv/bin/python")
+    if not venv_python.exists():
+        print("❌ Error: Virtual environment Python not found")
+        return False
+    
     cmd = [
-        sys.executable, "-m", "uvicorn", 
+        str(venv_python), "-m", "uvicorn", 
         "app.main:app",
         "--host", host,
         "--port", str(port)

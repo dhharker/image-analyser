@@ -42,10 +42,17 @@ workflow_thread: threading.Thread = None
 
 @app.on_event("startup")
 async def startup_event():
-    """Startup event - initialize workflow engine."""
+    """Startup event - initialize workflow engine and auto-populate database if enabled."""
     global workflow_manager, workflow_thread
     
     logging.info("Starting Image Analysis Service...")
+    
+    # Auto-populate database if enabled
+    try:
+        from app.database_populator import auto_populate_if_enabled
+        auto_populate_if_enabled()
+    except Exception as e:
+        logging.error(f"Failed to auto-populate database: {e}")
     
     # Initialize workflow manager
     workflow_manager = WorkflowManager()
