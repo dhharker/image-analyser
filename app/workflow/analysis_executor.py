@@ -18,21 +18,20 @@ class AnalysisExecutor:
     
     def execute_task(self, task: Task, db: Session) -> Dict[str, Any]:
         """Execute a task and return the result."""
-        logger.info(f"Executing task {task.id}: {task.analysis_name} v{task.analysis_version}")
+        logger.info(f"Executing task {task.id}: {task.analysis_name}")
         
         try:
             # Get analysis configuration
             analysis = db.query(Analysis).filter(
-                Analysis.name == task.analysis_name,
-                Analysis.version == task.analysis_version
+                Analysis.name == task.analysis_name
             ).first()
             
             if not analysis:
-                raise ValueError(f"Analysis {task.analysis_name} v{task.analysis_version} not found")
+                raise ValueError(f"Analysis {task.analysis_name} not found")
             
             # Get dependency inputs
             dependency_inputs = self.dependency_manager.get_dependency_inputs(
-                task.image_id, task.analysis_name, task.analysis_version, db
+                task.image_id, task.analysis_name, db
             )
             
             # Prepare inputs
@@ -43,7 +42,7 @@ class AnalysisExecutor:
                 self._validate_inputs(inputs, analysis.input_schema)
             
             # Execute analysis
-            result = self._execute_analysis(task.analysis_name, task.analysis_version, inputs)
+            result = self._execute_analysis(task.analysis_name, inputs)
             
             # Validate output against schema
             if analysis.output_schema:
@@ -74,10 +73,10 @@ class AnalysisExecutor:
         
         return inputs
     
-    def _execute_analysis(self, analysis_name: str, analysis_version: str, inputs: Dict[str, Any]) -> Dict[str, Any]:
+    def _execute_analysis(self, analysis_name: str, inputs: Dict[str, Any]) -> Dict[str, Any]:
         """Execute an analysis module."""
         # Load analysis module
-        module_path = f"app.analyses.{analysis_name}.v{analysis_version}.analyser"
+        module_path = f"app.analyses.{analysis_name}.analyser"
         
         try:
             if module_path not in self.analysis_cache:
@@ -129,13 +128,13 @@ class AnalysisExecutor:
         if schema.get("type") == "object" and not isinstance(output, dict):
             raise ValueError("Output must be an object")
     
-    def get_analysis_module_path(self, analysis_name: str, analysis_version: str) -> str:
+    def get_analysis_module_path(self, analysis_name: str) -> str:
         """Get the file path for an analysis module."""
-        return f"app/analyses/{analysis_name}/v{analysis_version}/analyser.py"
+        return f"app/analyses/{analysis_name}/analyser.py"
     
-    def analysis_module_exists(self, analysis_name: str, analysis_version: str) -> bool:
+    def analysis_module_exists(self, analysis_name: str) -> bool:
         """Check if an analysis module exists."""
-        module_path = self.get_analysis_module_path(analysis_name, analysis_version)
+        module_path = self.get_analysis_module_path(analysis_name)
         return os.path.exists(module_path)
     
     def list_available_analyses(self) -> Dict[str, list]:
@@ -149,15 +148,8 @@ class AnalysisExecutor:
         for analysis_name in os.listdir(analyses_dir):
             analysis_path = os.path.join(analyses_dir, analysis_name)
             if os.path.isdir(analysis_path):
-                versions = []
-                for version_dir in os.listdir(analysis_path):
-                    version_path = os.path.join(analysis_path, version_dir)
-                    if os.path.isdir(version_path) and version_dir.startswith("v"):
-                        analyser_path = os.path.join(version_path, "analyser.py")
-                        if os.path.exists(analyser_path):
-                            version = version_dir[1:]  # Remove 'v' prefix
-                            versions.append(version)
-                if versions:
-                    analyses[analysis_name] = sorted(versions)
+                analyser_path = os.path.join(analysis_path, "analyser.py")
+                if os.path.exists(analyser_path):
+                    analyses[analysis_name] = ["latest"]
         
         return analyses 

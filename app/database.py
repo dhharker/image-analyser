@@ -63,9 +63,8 @@ class Analysis(Base):
     """Database model for analysis types."""
     __tablename__ = "analyses"
     
-    # Compound primary key: name and version
-    name = Column(String(255), nullable=False)
-    version = Column(String(50), nullable=False)
+    # Primary key: name only
+    name = Column(String(255), primary_key=True, nullable=False)
     
     # JSON Schema for input validation (optional)
     input_schema = Column(JSON, nullable=True)
@@ -76,32 +75,27 @@ class Analysis(Base):
     # Whether this analysis type is enabled
     enabled = Column(Boolean, default=True, nullable=False)
     
-    # Define compound primary key
-    __table_args__ = (
-        PrimaryKeyConstraint('name', 'version'),
-    )
-    
     # Relationship to dependencies (analyses that depend on this one)
     dependencies = relationship(
         "AnalysisDependency",
-        foreign_keys="[AnalysisDependency.dependent_name, AnalysisDependency.dependent_version]",
+        foreign_keys="[AnalysisDependency.dependent_name]",
         back_populates="dependent_analysis",
-        primaryjoin="and_(Analysis.name==AnalysisDependency.dependent_name, Analysis.version==AnalysisDependency.dependent_version)"
+        primaryjoin="Analysis.name==AnalysisDependency.dependent_name"
     )
     
     # Relationship to dependents (analyses that this one depends on)
     dependents = relationship(
         "AnalysisDependency",
-        foreign_keys="[AnalysisDependency.dependency_name, AnalysisDependency.dependency_version]",
+        foreign_keys="[AnalysisDependency.dependency_name]",
         back_populates="dependency_analysis",
-        primaryjoin="and_(Analysis.name==AnalysisDependency.dependency_name, Analysis.version==AnalysisDependency.dependency_version)"
+        primaryjoin="Analysis.name==AnalysisDependency.dependency_name"
     )
     
     # Relationship to results
     results = relationship(
         "Result", 
         back_populates="analysis",
-        primaryjoin="and_(Analysis.name==Result.analysis_name, Analysis.version==Result.analysis_version)"
+        primaryjoin="Analysis.name==Result.analysis_name"
     )
 
 class AnalysisDependency(Base):
@@ -110,29 +104,27 @@ class AnalysisDependency(Base):
     
     # The analysis that has the dependency
     dependent_name = Column(String(255), ForeignKey('analyses.name'), nullable=False)
-    dependent_version = Column(String(50), ForeignKey('analyses.version'), nullable=False)
     
     # The analysis that is depended upon
     dependency_name = Column(String(255), ForeignKey('analyses.name'), nullable=False)
-    dependency_version = Column(String(50), ForeignKey('analyses.version'), nullable=False)
     
     # Define compound primary key for the dependency relationship
     __table_args__ = (
-        PrimaryKeyConstraint('dependent_name', 'dependent_version', 'dependency_name', 'dependency_version'),
+        PrimaryKeyConstraint('dependent_name', 'dependency_name'),
     )
     
     # Relationships back to the Analysis table
     dependent_analysis = relationship(
         "Analysis", 
-        foreign_keys=[dependent_name, dependent_version], 
+        foreign_keys=[dependent_name], 
         back_populates="dependencies",
-        primaryjoin="and_(Analysis.name==AnalysisDependency.dependent_name, Analysis.version==AnalysisDependency.dependent_version)"
+        primaryjoin="Analysis.name==AnalysisDependency.dependent_name"
     )
     dependency_analysis = relationship(
         "Analysis", 
-        foreign_keys=[dependency_name, dependency_version], 
+        foreign_keys=[dependency_name], 
         back_populates="dependents",
-        primaryjoin="and_(Analysis.name==AnalysisDependency.dependency_name, Analysis.version==AnalysisDependency.dependency_version)"
+        primaryjoin="Analysis.name==AnalysisDependency.dependency_name"
     )
 
 class Task(Base):
@@ -145,9 +137,8 @@ class Task(Base):
     # Foreign key to the image that was analyzed
     image_id = Column(String(64), ForeignKey('images.id'), nullable=False)
     
-    # Foreign keys to the analysis that was performed
+    # Foreign key to the analysis that was performed
     analysis_name = Column(String(255), ForeignKey('analyses.name'), nullable=False)
-    analysis_version = Column(String(50), ForeignKey('analyses.version'), nullable=False)
     
     # Task status and metadata
     status = Column(Enum(TaskStatus), default=TaskStatus.PENDING, nullable=False)
@@ -170,7 +161,7 @@ class Task(Base):
     image = relationship("Image")
     analysis = relationship(
         "Analysis", 
-        primaryjoin="and_(Analysis.name==Task.analysis_name, Analysis.version==Task.analysis_version)"
+        primaryjoin="Analysis.name==Task.analysis_name"
     )
 
 class Worker(Base):
@@ -201,9 +192,8 @@ class Result(Base):
     # Foreign key to the image that was analyzed
     image_id = Column(String(64), ForeignKey('images.id'), nullable=False)
     
-    # Foreign keys to the analysis that was performed
+    # Foreign key to the analysis that was performed
     analysis_name = Column(String(255), ForeignKey('analyses.name'), nullable=False)
-    analysis_version = Column(String(50), ForeignKey('analyses.version'), nullable=False)
     
     # JSON-encoded results of the analysis
     document = Column(JSON, nullable=True)
@@ -221,7 +211,7 @@ class Result(Base):
     analysis = relationship(
         "Analysis", 
         back_populates="results",
-        primaryjoin="and_(Analysis.name==Result.analysis_name, Analysis.version==Result.analysis_version)"
+        primaryjoin="Analysis.name==Result.analysis_name"
     )
 
 # Create tables

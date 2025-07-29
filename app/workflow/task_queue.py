@@ -33,8 +33,7 @@ class TaskQueue:
                 from app.database import Result
                 existing_result = db.query(Result).filter(
                     Result.image_id == image.id,
-                    Result.analysis_name == analysis.name,
-                    Result.analysis_version == analysis.version
+                    Result.analysis_name == analysis.name
                 ).first()
                 
                 if not existing_result:
@@ -42,7 +41,6 @@ class TaskQueue:
                     task = Task(
                         image_id=image.id,
                         analysis_name=analysis.name,
-                        analysis_version=analysis.version,
                         status=TaskStatus.PENDING,
                         resource_type=self._determine_resource_type(analysis.name),
                         priority=self._calculate_priority(analysis.name)
@@ -84,7 +82,7 @@ class TaskQueue:
         pending_tasks = db.query(Task).filter(Task.status == TaskStatus.PENDING).all()
         
         for task in pending_tasks:
-            if self.dependency_manager.is_task_ready(task.image_id, task.analysis_name, task.analysis_version, db):
+            if self.dependency_manager.is_task_ready(task.image_id, task.analysis_name, db):
                 # Mark task as ready
                 task.status = TaskStatus.READY
                 db.add(task)
@@ -130,7 +128,6 @@ class TaskQueue:
         result = Result(
             image_id=task.image_id,
             analysis_name=task.analysis_name,
-            analysis_version=task.analysis_version,
             document=result_document,
             completed_successfully=True,
             started_at=task.started_at,
@@ -140,7 +137,7 @@ class TaskQueue:
         db.commit()
         
         # Update dependency manager
-        self.dependency_manager.mark_task_completed(task.image_id, task.analysis_name, task.analysis_version)
+        self.dependency_manager.mark_task_completed(task.image_id, task.analysis_name)
         
         # Remove from running tasks
         if task.id in self.running_tasks:
@@ -164,7 +161,6 @@ class TaskQueue:
         result = Result(
             image_id=task.image_id,
             analysis_name=task.analysis_name,
-            analysis_version=task.analysis_version,
             document=None,
             completed_successfully=False,
             error=error_message,

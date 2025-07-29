@@ -195,8 +195,8 @@ class WorkflowManager:
         finally:
             db.close()
     
-    def add_analysis(self, name: str, version: str, input_schema: Dict[str, Any], 
-                    output_schema: Dict[str, Any], dependencies: List[Tuple[str, str]] = None):
+    def add_analysis(self, name: str, input_schema: Dict[str, Any], 
+                    output_schema: Dict[str, Any], dependencies: List[str] = None):
         """Add a new analysis to the system."""
         db = next(get_db())
         try:
@@ -205,7 +205,6 @@ class WorkflowManager:
             # Create analysis
             analysis = Analysis(
                 name=name,
-                version=version,
                 input_schema=input_schema,
                 output_schema=output_schema,
                 enabled=True
@@ -214,12 +213,10 @@ class WorkflowManager:
             
             # Add dependencies
             if dependencies:
-                for dep_name, dep_version in dependencies:
+                for dep_name in dependencies:
                     dep = AnalysisDependency(
                         dependent_name=name,
-                        dependent_version=version,
-                        dependency_name=dep_name,
-                        dependency_version=dep_version
+                        dependency_name=dep_name
                     )
                     db.add(dep)
             
@@ -231,7 +228,7 @@ class WorkflowManager:
             # Generate tasks for new analysis
             self.task_queue.generate_missing_tasks(db)
             
-            logger.info(f"Added analysis {name} v{version}")
+            logger.info(f"Added analysis {name}")
             
         finally:
             db.close()
@@ -250,7 +247,7 @@ class WorkflowManager:
             
             status = {}
             for task in tasks:
-                key = f"{task.analysis_name} v{task.analysis_version}"
+                key = f"{task.analysis_name}"
                 status[key] = {
                     "status": task.status.value,
                     "started_at": task.started_at.isoformat() if task.started_at else None,

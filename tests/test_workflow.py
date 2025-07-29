@@ -113,18 +113,14 @@ class TestDependencyManager:
         # Mock analyses
         analysis1 = Mock()
         analysis1.name = "face-detector"
-        analysis1.version = "1"
         
         analysis2 = Mock()
         analysis2.name = "species-classifier"
-        analysis2.version = "1"
         
         # Mock dependency
         dependency = Mock()
         dependency.dependent_name = "species-classifier"
-        dependency.dependent_version = "1"
         dependency.dependency_name = "face-detector"
-        dependency.dependency_version = "1"
         
         # Setup mock queries
         self.mock_db.query.return_value.filter.return_value.all.return_value = [analysis1, analysis2]
@@ -134,35 +130,35 @@ class TestDependencyManager:
         self.dependency_manager.build_dependency_graph(self.mock_db)
         
         # Verify dependency map
-        assert ("species-classifier", "1") in self.dependency_manager.dependency_map
-        assert ("face-detector", "1") in self.dependency_manager.dependency_map
+        assert "species-classifier" in self.dependency_manager.dependency_map
+        assert "face-detector" in self.dependency_manager.dependency_map
         
         # Verify dependencies
-        deps = self.dependency_manager.get_dependencies("species-classifier", "1")
+        deps = self.dependency_manager.get_dependencies("species-classifier")
         assert len(deps) == 1
-        assert deps[0] == ("face-detector", "1")
+        assert deps[0] == "face-detector"
         
         # Verify reverse map
-        dependents = self.dependency_manager.get_dependents("face-detector", "1")
+        dependents = self.dependency_manager.get_dependents("face-detector")
         assert len(dependents) == 1
-        assert dependents[0] == ("species-classifier", "1")
+        assert dependents[0] == "species-classifier"
     
     def test_is_task_ready_no_dependencies(self):
         """Test task readiness when no dependencies exist."""
         # Setup dependency map
-        self.dependency_manager.dependency_map[("colors", "1")] = []
+        self.dependency_manager.dependency_map["colors"] = []
         
         # Mock result query (no results needed for independent task)
         self.mock_db.query.return_value.filter.return_value.first.return_value = None
         
         # Test readiness
-        ready = self.dependency_manager.is_task_ready("image1", "colors", "1", self.mock_db)
+        ready = self.dependency_manager.is_task_ready("image1", "colors", self.mock_db)
         assert ready == True
     
     def test_is_task_ready_with_dependencies(self):
         """Test task readiness when dependencies exist."""
         # Setup dependency map
-        self.dependency_manager.dependency_map[("species-classifier", "1")] = [("face-detector", "1")]
+        self.dependency_manager.dependency_map["species-classifier"] = ["face-detector"]
         
         # Mock completed dependency result
         mock_result = Mock()
@@ -170,25 +166,25 @@ class TestDependencyManager:
         self.mock_db.query.return_value.filter.return_value.first.return_value = mock_result
         
         # Test readiness
-        ready = self.dependency_manager.is_task_ready("image1", "species-classifier", "1", self.mock_db)
+        ready = self.dependency_manager.is_task_ready("image1", "species-classifier", self.mock_db)
         assert ready == True
     
     def test_is_task_ready_dependency_not_completed(self):
         """Test task readiness when dependency is not completed."""
         # Setup dependency map
-        self.dependency_manager.dependency_map[("species-classifier", "1")] = [("face-detector", "1")]
+        self.dependency_manager.dependency_map["species-classifier"] = ["face-detector"]
         
         # Mock no result (dependency not completed)
         self.mock_db.query.return_value.filter.return_value.first.return_value = None
         
         # Test readiness
-        ready = self.dependency_manager.is_task_ready("image1", "species-classifier", "1", self.mock_db)
+        ready = self.dependency_manager.is_task_ready("image1", "species-classifier", self.mock_db)
         assert ready == False
     
     def test_get_dependency_inputs(self):
         """Test getting dependency inputs for a task."""
         # Setup dependency map
-        self.dependency_manager.dependency_map[("species-classifier", "1")] = [("face-detector", "1")]
+        self.dependency_manager.dependency_map["species-classifier"] = ["face-detector"]
         
         # Mock completed dependency result
         mock_result = Mock()
@@ -197,7 +193,7 @@ class TestDependencyManager:
         self.mock_db.query.return_value.filter.return_value.first.return_value = mock_result
         
         # Get inputs
-        inputs = self.dependency_manager.get_dependency_inputs("image1", "species-classifier", "1", self.mock_db)
+        inputs = self.dependency_manager.get_dependency_inputs("image1", "species-classifier", self.mock_db)
         
         assert "face-detector" in inputs
         assert inputs["face-detector"] == {"faces": [[100, 120], [200, 100]]}
@@ -206,9 +202,9 @@ class TestDependencyManager:
         """Test circular dependency detection."""
         # Setup circular dependency
         self.dependency_manager.dependency_map = {
-            ("A", "1"): [("B", "1")],
-            ("B", "1"): [("C", "1")],
-            ("C", "1"): [("A", "1")]
+            "A": ["B"],
+            "B": ["C"],
+            "C": ["A"]
         }
         
         cycles = self.dependency_manager.detect_circular_dependencies()
@@ -216,9 +212,9 @@ class TestDependencyManager:
         
         # Test no circular dependencies
         self.dependency_manager.dependency_map = {
-            ("A", "1"): [("B", "1")],
-            ("B", "1"): [("C", "1")],
-            ("C", "1"): []
+            "A": ["B"],
+            "B": ["C"],
+            "C": []
         }
         
         cycles = self.dependency_manager.detect_circular_dependencies()
@@ -242,7 +238,6 @@ class TestTaskQueue:
         
         mock_analysis = Mock()
         mock_analysis.name = "colors"
-        mock_analysis.version = "1"
         
         # Mock database queries
         self.mock_db.query.return_value.all.return_value = [mock_image]
@@ -272,7 +267,6 @@ class TestTaskQueue:
         mock_task = Mock()
         mock_task.image_id = "image1"
         mock_task.analysis_name = "colors"
-        mock_task.analysis_version = "1"
         mock_task.resource_type = ResourceType.CPU
         
         # Mock database query
@@ -320,7 +314,6 @@ class TestTaskQueue:
         mock_task.id = 1
         mock_task.image_id = "image1"
         mock_task.analysis_name = "colors"
-        mock_task.analysis_version = "1"
         
         # Mock database queries
         self.mock_db.query.return_value.filter.return_value.first.return_value = mock_task
@@ -340,7 +333,6 @@ class TestTaskQueue:
         mock_task.id = 1
         mock_task.image_id = "image1"
         mock_task.analysis_name = "colors"
-        mock_task.analysis_version = "1"
         
         # Mock database queries
         self.mock_db.query.return_value.filter.return_value.first.return_value = mock_task
@@ -470,10 +462,10 @@ class TestAnalysisExecutor:
         """Test checking if analysis module exists."""
         with patch('os.path.exists') as mock_exists:
             mock_exists.return_value = True
-            assert self.executor.analysis_module_exists("colors", "1") == True
+            assert self.executor.analysis_module_exists("colors") == True
             
             mock_exists.return_value = False
-            assert self.executor.analysis_module_exists("nonexistent", "1") == False
+            assert self.executor.analysis_module_exists("nonexistent") == False
     
     def test_list_available_analyses(self):
         """Test listing available analysis modules."""
@@ -493,9 +485,8 @@ class TestAnalysisExecutor:
             analyses = self.executor.list_available_analyses()
             
             assert "colors" in analyses
-            # The mock setup creates both v1 and v2 directories for colors
-            assert "1" in analyses["colors"]
-            assert "2" in analyses["colors"]
+            # The mock setup creates analyser.py files for colors and faces
+            assert "latest" in analyses["colors"]
 
 
 class TestWorkerProcess:
@@ -758,10 +749,10 @@ class TestWorkflowManager:
             
             # Add analysis
             self.workflow.add_analysis(
-                "new-analysis", "1",
+                "new-analysis",
                 {"type": "object"},
                 {"type": "array"},
-                [("dependency", "1")]
+                ["dependency"]
             )
             
             # Verify analysis was added
@@ -782,7 +773,6 @@ class TestWorkflowManager:
         # Mock tasks
         mock_task = Mock()
         mock_task.analysis_name = "colors"
-        mock_task.analysis_version = "1"
         mock_task.status = TaskStatus.COMPLETED
         mock_task.started_at = datetime.now(timezone.utc)
         mock_task.completed_at = datetime.now(timezone.utc)
@@ -795,9 +785,9 @@ class TestWorkflowManager:
             
             status = self.workflow.get_analysis_status("image1")
             
-            assert "colors v1" in status
-            assert status["colors v1"]["status"] == "completed"
-            assert status["colors v1"]["error"] is None
+            assert "colors" in status
+            assert status["colors"]["status"] == "completed"
+            assert status["colors"]["error"] is None
 
 
 if __name__ == "__main__":
