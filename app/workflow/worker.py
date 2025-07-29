@@ -53,8 +53,20 @@ class WorkerProcess:
                 if task:
                     self._execute_task(task)
                 else:
-                    # No tasks available, sleep briefly
-                    time.sleep(1)
+                    # No tasks available, try to update ready tasks
+                    db = next(get_db())
+                    try:
+                        self.task_queue.update_ready_tasks(db)
+                    finally:
+                        db.close()
+                    
+                    # Check again after update
+                    task = self.task_queue.get_next_task(resource_type)
+                    if task:
+                        self._execute_task(task)
+                    else:
+                        # Still no tasks, sleep briefly
+                        time.sleep(1)
                     
             except Exception as e:
                 logger.error(f"Worker {self.worker_id} error: {str(e)}")
