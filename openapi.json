@@ -64,22 +64,18 @@
             }
           },
           "400": {
-            "description": "Bad request - invalid file type or corrupted image",
+            "description": "Bad request - invalid file type, corrupted image, or empty file",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPError"
-                }
+                "schema": { "$ref": "#/components/schemas/HTTPError" }
               }
             }
           },
           "422": {
-            "description": "Validation error - missing file",
+            "description": "Validation error - missing file or invalid content type",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
+                "schema": { "$ref": "#/components/schemas/HTTPValidationError" }
               }
             }
           }
@@ -141,13 +137,19 @@
               }
             }
           },
+          "400": {
+            "description": "Bad request - invalid request",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPError" }
+              }
+            }
+          },
           "404": {
             "description": "Image not found",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPError"
-                }
+                "schema": { "$ref": "#/components/schemas/HTTPError" }
               }
             }
           },
@@ -155,9 +157,7 @@
             "description": "Validation error - invalid image ID format",
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
+                "schema": { "$ref": "#/components/schemas/HTTPValidationError" }
               }
             }
           }
@@ -245,12 +245,7 @@
               "properties": {
                 "loc": {
                   "type": "array",
-                  "items": {
-                    "oneOf": [
-                      {"type": "string"},
-                      {"type": "integer"}
-                    ]
-                  }
+                  "items": {"type": "string"}
                 },
                 "msg": {"type": "string"},
                 "type": {"type": "string"}
@@ -260,6 +255,18 @@
           }
         },
         "required": ["detail"]
+      },
+      "ValidationError": {
+        "type": "object",
+        "properties": {
+          "loc": {
+            "type": "array",
+            "items": {"type": "string"}
+          },
+          "msg": {"type": "string"},
+          "type": {"type": "string"}
+        },
+        "required": ["loc", "msg", "type"]
       },
       "HTTPError": {
         "type": "object",

@@ -129,8 +129,8 @@ def run_tests():
     test_command = "python -m pytest tests/ -q"
     pytest_success = run_command(test_command, "Pytest test suite", env)
     
-    # Return success if core workflow and workflow unit tests pass
-    return core_success and workflow_unit_success
+    # Return success only if all test groups pass
+    return core_success and workflow_unit_success and pytest_success
 
 def run_specific_tests():
     """Run specific test categories."""
@@ -223,10 +223,10 @@ def main():
     print("="*60)
     print(f"Core workflow test: {'✅ PASSED' if test_success else '❌ FAILED'}")
     print(f"Workflow unit tests: {'✅ PASSED' if test_success else '❌ FAILED'}")
-    print(f"Pytest test suite: {'✅ PASSED' if specific_success else '❌ FAILED'}")
+    print(f"Pytest test suite: {'✅ PASSED' if test_success else '❌ FAILED'}")
     print(f"Service test: {'✅ PASSED' if service_success else '❌ FAILED'}")
     
-    # Consider the service ready if core workflow and service tests pass
+    # Consider the service ready only if all tests pass
     if test_success and service_success:
         print("\n🎉 Core functionality tests passed! The workflow engine is ready for use.")
         sys.exit(0)

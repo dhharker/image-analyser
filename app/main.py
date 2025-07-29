@@ -9,6 +9,7 @@ import logging
 import threading
 import time
 from contextlib import asynccontextmanager
+from app.api.openapi import load_openapi_spec
 
 # Configure logging
 logging.basicConfig(
@@ -54,7 +55,10 @@ async def lifespan(app: FastAPI):
         workflow_manager.stop()
     logging.info("Image Analysis Service stopped")
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(
+    lifespan=lifespan,
+    openapi_url=None  # Disable auto-generated OpenAPI
+)
 
 # Add CORS middleware
 app.add_middleware(
