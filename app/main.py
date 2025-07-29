@@ -4,6 +4,7 @@ import app.api.images.upload
 import app.api.images.retrieve
 import app.api.openapi
 import app.api.root
+import app.api.queue
 from app.workflow.manager import WorkflowManager
 import logging
 import threading

@@ -347,6 +347,63 @@
           }
         }
       }
+    },
+    "/queue": {
+      "get": {
+        "summary": "Get workflow queue status",
+        "description": "Returns real-time information about the workflow engine status including worker counts and queue statistics.",
+        "responses": {
+          "200": {
+            "description": "Workflow queue status information",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workers": {
+                      "type": "object",
+                      "properties": {
+                        "cpu": {
+                          "type": "object",
+                          "properties": {
+                            "total": { "type": "integer", "description": "Total number of CPU workers" },
+                            "free": { "type": "integer", "description": "Number of free CPU workers" },
+                            "busy": { "type": "integer", "description": "Number of busy CPU workers" }
+                          },
+                          "required": ["total", "free", "busy"]
+                        },
+                        "gpu": {
+                          "type": "object",
+                          "properties": {
+                            "total": { "type": "integer", "description": "Total number of GPU workers" },
+                            "free": { "type": "integer", "description": "Number of free GPU workers" },
+                            "busy": { "type": "integer", "description": "Number of busy GPU workers" }
+                          },
+                          "required": ["total", "free", "busy"]
+                        }
+                      },
+                      "required": ["cpu", "gpu"]
+                    },
+                    "queue": {
+                      "type": "object",
+                      "properties": {
+                        "pending": { "type": "integer", "description": "Number of pending tasks" },
+                        "ready": { "type": "integer", "description": "Number of ready tasks" },
+                        "running": { "type": "integer", "description": "Number of running tasks" },
+                        "completed": { "type": "integer", "description": "Number of completed tasks" },
+                        "failed": { "type": "integer", "description": "Number of failed tasks" },
+                        "total": { "type": "integer", "description": "Total number of tasks" }
+                      },
+                      "required": ["pending", "ready", "running", "completed", "failed", "total"]
+                    }
+                  },
+                  "required": ["workers", "queue"]
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

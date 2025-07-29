@@ -424,3 +424,67 @@ class TestImageThumbnail:
         # Check that the returned image is 400x400px
         img = PILImage.open(io.BytesIO(resp1.content))
         assert img.size == (400, 400) 
+
+class TestQueueStatus:
+    """Tests for GET /queue endpoint (workflow queue status)."""
+    def test_get_queue_status(self, client, validator):
+        """Test getting workflow queue status."""
+        response = client.get("/queue")
+        assert response.status_code == 200
+        data = response.json()
+        
+        # Check structure
+        assert "workers" in data
+        assert "queue" in data
+        
+        # Check workers structure
+        workers = data["workers"]
+        assert "cpu" in workers
+        assert "gpu" in workers
+        
+        cpu = workers["cpu"]
+        gpu = workers["gpu"]
+        assert "total" in cpu
+        assert "free" in cpu
+        assert "busy" in cpu
+        assert "total" in gpu
+        assert "free" in gpu
+        assert "busy" in gpu
+        
+        # Check queue structure
+        queue = data["queue"]
+        assert "pending" in queue
+        assert "ready" in queue
+        assert "running" in queue
+        assert "completed" in queue
+        assert "failed" in queue
+        assert "total" in queue
+        
+        # Check data types
+        assert isinstance(cpu["total"], int)
+        assert isinstance(cpu["free"], int)
+        assert isinstance(cpu["busy"], int)
+        assert isinstance(gpu["total"], int)
+        assert isinstance(gpu["free"], int)
+        assert isinstance(gpu["busy"], int)
+        assert isinstance(queue["pending"], int)
+        assert isinstance(queue["ready"], int)
+        assert isinstance(queue["running"], int)
+        assert isinstance(queue["completed"], int)
+        assert isinstance(queue["failed"], int)
+        assert isinstance(queue["total"], int)
+        
+        # Check logical constraints
+        assert cpu["total"] >= 0
+        assert cpu["free"] >= 0
+        assert cpu["busy"] >= 0
+        assert cpu["total"] == cpu["free"] + cpu["busy"]
+        assert gpu["total"] >= 0
+        assert gpu["free"] >= 0
+        assert gpu["busy"] >= 0
+        assert gpu["total"] == gpu["free"] + gpu["busy"]
+        assert queue["total"] >= 0
+        assert queue["total"] == queue["pending"] + queue["ready"] + queue["running"] + queue["completed"] + queue["failed"]
+        
+        # OpenAPI validation
+        validator.validate_request("GET", "/queue") 
