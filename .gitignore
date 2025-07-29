@@ -45,3 +45,4 @@ htmlcov/
 .DS_Store
 Thumbs.db image_analysis.db
 image_analysis.db-journal
+image_analysis.db
