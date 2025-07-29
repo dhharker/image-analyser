@@ -80,6 +80,75 @@
             }
           }
         }
+      },
+      "get": {
+        "summary": "List images",
+        "description": "Returns a paginated list of uploaded images.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page number (1-based)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "description": "Number of items per page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A paginated list of images",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "page": { "type": "integer" },
+                    "page_size": { "type": "integer" },
+                    "total": { "type": "integer", "description": "Total number of images" },
+                    "images": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "image_id": { "type": "string", "description": "SHA256 hash identifier for the image" },
+                          "original_filename": { "type": "string" },
+                          "content_type": { "type": "string" },
+                          "size_bytes": { "type": "integer" },
+                          "uploaded_at": { "type": "string", "format": "date-time" }
+                        },
+                        "required": ["image_id", "original_filename", "content_type", "size_bytes", "uploaded_at"]
+                      }
+                    }
+                  },
+                  "required": ["page", "page_size", "total", "images"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - invalid pagination parameters",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPError" }
+              }
+            }
+          }
+        }
       }
     },
     "/images/{image_id}": {

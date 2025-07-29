@@ -255,6 +255,65 @@ class TestImageRetrieval:
         assert get_response["size_bytes"] == len(sample_images[filename])
         assert "file_extension" in get_response
 
+class TestImageList:
+    """Tests for GET /images endpoint (list images with pagination)."""
+    def test_list_images_empty(self, client, validator):
+        """Test listing images when none exist."""
+        response = validator.validate_request("GET", "/images", params={"page": 1, "page_size": 10})
+        assert response.status_code == 200
+        data = response.json()
+        assert data["page"] == 1
+        assert data["page_size"] == 10
+        assert data["total"] == 0
+        assert data["images"] == []
+
+    def test_list_images_single(self, client, sample_images, validator):
+        """Test listing images after uploading one image."""
+        # Upload one image
+        filename = list(sample_images.keys())[0]
+        files = {"file": (filename, sample_images[filename], "image/jpeg" if filename.lower().endswith((".jpg", ".jpeg")) else "image/png")}
+        upload_resp = client.post("/images", files=files)
+        assert upload_resp.status_code == 200
+        # List images
+        response = validator.validate_request("GET", "/images", params={"page": 1, "page_size": 10})
+        assert response.status_code == 200
+        data = response.json()
+        assert data["total"] == 1
+        assert len(data["images"]) == 1
+        assert data["images"][0]["original_filename"] == filename
+
+    def test_list_images_pagination(self, client, sample_images, validator):
+        """Test listing images with pagination after uploading multiple images."""
+        # Upload multiple images
+        filenames = list(sample_images.keys())[:5]
+        for filename in filenames:
+            files = {"file": (filename, sample_images[filename], "image/jpeg" if filename.lower().endswith((".jpg", ".jpeg")) else "image/png")}
+            resp = client.post("/images", files=files)
+            assert resp.status_code == 200
+        # List first page (page_size=2)
+        response1 = validator.validate_request("GET", "/images", params={"page": 1, "page_size": 2})
+        assert response1.status_code == 200
+        data1 = response1.json()
+        assert data1["page"] == 1
+        assert data1["page_size"] == 2
+        assert data1["total"] >= 5
+        assert len(data1["images"]) == 2
+        # List second page
+        response2 = validator.validate_request("GET", "/images", params={"page": 2, "page_size": 2})
+        assert response2.status_code == 200
+        data2 = response2.json()
+        assert data2["page"] == 2
+        assert data2["page_size"] == 2
+        assert data2["total"] >= 5
+        assert len(data2["images"]) == 2
+        # List third page (should have at least 1 image if 5 uploaded)
+        response3 = validator.validate_request("GET", "/images", params={"page": 3, "page_size": 2})
+        assert response3.status_code == 200
+        data3 = response3.json()
+        assert data3["page"] == 3
+        assert data3["page_size"] == 2
+        assert data3["total"] >= 5
+
 class TestIntegration:
     """Integration tests ensuring end-to-end functionality with OpenAPI validation."""
     
