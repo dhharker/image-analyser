@@ -105,7 +105,10 @@ class TaskQueue:
         
         db.commit()
         
-        logger.info(f"Ready tasks: CPU={len(self.ready_tasks[ResourceType.CPU])}, GPU={len(self.ready_tasks[ResourceType.GPU])}")
+        cpu_count = len(self.ready_tasks[ResourceType.CPU])
+        gpu_count = len(self.ready_tasks[ResourceType.GPU])
+        if cpu_count > 0 or gpu_count > 0:
+            logger.info(f"Ready tasks: CPU={cpu_count}, GPU={gpu_count}")
     
     def get_next_task(self, resource_type: ResourceType, db: Session = None):
         """Get the next ready task for the given resource type. Fetches the Task from the DB using the current session."""
