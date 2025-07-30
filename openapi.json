@@ -324,8 +324,8 @@
                         "properties": {
                           "analysis_name": { "type": "string", "description": "Name of the analysis" },
                           "status": { "type": "string", "enum": ["completed", "failed", "running", "pending"], "description": "Status of the analysis" },
-                          "started_at": { "type": "string", "format": "date-time", "description": "When the analysis started" },
-                          "completed_at": { "type": "string", "format": "date-time", "description": "When the analysis completed" },
+                          "started_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis started" },
+                          "completed_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis completed" },
                           "result": { "type": ["object", "array"], "description": "Analysis result data" },
                           "error": { "type": "string", "description": "Error message if analysis failed" }
                         },
