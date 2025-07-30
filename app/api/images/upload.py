@@ -7,6 +7,7 @@ import magic
 from PIL import Image as PILImage
 import io
 from pathlib import Path
+from datetime import datetime, timezone
 
 # Create uploads directory
 UPLOAD_DIR = Path("uploads")
@@ -87,7 +88,8 @@ async def upload_image(file: UploadFile, db: Session = Depends(get_db), request:
             file_extension=file_extension,
             content_type=file.content_type,
             size_bytes=len(content),
-            file_path=str(file_path)
+            file_path=str(file_path),
+            uploaded_at=datetime.now(timezone.utc).replace(tzinfo=None)
         )
         
         db.add(db_image)

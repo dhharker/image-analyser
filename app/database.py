@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, Column, String, Integer, DateTime, Text, Boolean, JSON, PrimaryKeyConstraint, ForeignKey, Enum, UniqueConstraint
+from sqlalchemy import create_engine, Column, String, Integer, DateTime, Text, Boolean, JSON, PrimaryKeyConstraint, ForeignKey, Enum, UniqueConstraint, func
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
 from datetime import datetime, timezone
 import os
@@ -51,7 +51,7 @@ class Image(Base):
     size_bytes = Column(Integer, nullable=False)
     
     # Upload timestamp
-    uploaded_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False)
+    uploaded_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     
     # File path on disk (relative to upload directory)
     file_path = Column(String(500), nullable=False)
@@ -146,7 +146,7 @@ class Task(Base):
     resource_type = Column(Enum(ResourceType), nullable=False)
     
     # Timestamps
-    created_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False)
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     started_at = Column(DateTime, nullable=True)
     completed_at = Column(DateTime, nullable=True)
     
@@ -181,7 +181,7 @@ class Worker(Base):
     status = Column(Enum(WorkerStatus), default=WorkerStatus.IDLE, nullable=False)
     
     # Heartbeat and current task
-    last_heartbeat = Column(DateTime, default=datetime.now(timezone.utc), nullable=False)
+    last_heartbeat = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     current_task_id = Column(Integer, ForeignKey('tasks.id'), nullable=True)
     
     # Relationships
@@ -204,7 +204,7 @@ class Result(Base):
     document = Column(JSON, nullable=True)
     
     # Analysis execution timestamps
-    started_at = Column(DateTime, default=datetime.now(timezone.utc), nullable=False)
+    started_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
     completed_at = Column(DateTime, nullable=True)
     
     # Success status and error information
