@@ -50,10 +50,9 @@ async def list_images(
                 .all()
             )
             
-            result_data = []
+            result_data = {}
             for result in results:
                 result_item = {
-                    "analysis_name": result.analysis_name,
                     "status": "completed" if result.completed_successfully else "failed"
                 }
                 
@@ -62,7 +61,7 @@ async def list_images(
                 else:
                     result_item["error"] = result.error
                 
-                result_data.append(result_item)
+                result_data[result.analysis_name] = result_item
             
             image_data.append({
                 "image_id": img.id,

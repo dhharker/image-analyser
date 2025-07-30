@@ -321,7 +321,7 @@ class TestImageList:
         assert "original_filename" not in data["images"][0]
         assert "results" in data["images"][0]
         assert data["images"][0]["image_id"] == image_id
-        assert isinstance(data["images"][0]["results"], list)
+        assert isinstance(data["images"][0]["results"], dict)
 
 class TestIntegration:
     """Integration tests ensuring end-to-end functionality with OpenAPI validation."""
