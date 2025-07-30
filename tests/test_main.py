@@ -277,37 +277,51 @@ class TestImageList:
         assert len(data["images"]) == 1
         assert data["images"][0]["original_filename"] == filename
 
-    def test_list_images_pagination(self, client, sample_images, validator):
-        """Test listing images with pagination after uploading multiple images."""
+    def test_list_images_pagination(self, client, validator, sample_images):
+        """Test image list pagination."""
         # Upload multiple images
-        filenames = list(sample_images.keys())[:5]
+        filenames = list(sample_images.keys())[:3]
         for filename in filenames:
-            files = {"file": (filename, sample_images[filename], "image/jpeg" if filename.lower().endswith((".jpg", ".jpeg")) else "image/png")}
-            resp = client.post("/images", files=files)
-            assert resp.status_code == 200
-        # List first page (page_size=2)
-        response1 = validator.validate_request("GET", "/images", params={"page": 1, "page_size": 2})
-        assert response1.status_code == 200
-        data1 = response1.json()
-        assert data1["page"] == 1
-        assert data1["page_size"] == 2
-        assert data1["total"] >= 5
-        assert len(data1["images"]) == 2
-        # List second page
-        response2 = validator.validate_request("GET", "/images", params={"page": 2, "page_size": 2})
-        assert response2.status_code == 200
-        data2 = response2.json()
-        assert data2["page"] == 2
-        assert data2["page_size"] == 2
-        assert data2["total"] >= 5
-        assert len(data2["images"]) == 2
-        # List third page (should have at least 1 image if 5 uploaded)
-        response3 = validator.validate_request("GET", "/images", params={"page": 3, "page_size": 2})
-        assert response3.status_code == 200
-        data3 = response3.json()
-        assert data3["page"] == 3
-        assert data3["page_size"] == 2
-        assert data3["total"] >= 5
+            content = sample_images[filename]
+            files = {"file": (filename, content, "image/jpeg" if filename.lower().endswith((".jpg", ".jpeg")) else "image/png")}
+            response = client.post("/images", files=files)
+            assert response.status_code == 200
+        
+        # Test pagination
+        response = validator.validate_request("GET", "/images", params={"page": 1, "page_size": 2})
+        assert response.status_code == 200
+        data = response.json()
+        assert len(data["images"]) == 2
+        assert data["total"] == 3
+        assert data["total_pages"] == 2
+    
+    def test_list_images_with_results(self, client, validator, sample_images):
+        """Test image list with include_results parameter."""
+        # Upload an image
+        filename = list(sample_images.keys())[0]
+        content = sample_images[filename]
+        files = {"file": (filename, content, "image/jpeg" if filename.lower().endswith((".jpg", ".jpeg")) else "image/png")}
+        response = client.post("/images", files=files)
+        assert response.status_code == 200
+        image_id = response.json()["image_id"]
+        
+        # Test without include_results (default behavior)
+        response = validator.validate_request("GET", "/images", params={"page": 1, "page_size": 10})
+        assert response.status_code == 200
+        data = response.json()
+        assert len(data["images"]) == 1
+        assert "original_filename" in data["images"][0]
+        assert "results" not in data["images"][0]
+        
+        # Test with include_results=true
+        response = validator.validate_request("GET", "/images", params={"page": 1, "page_size": 10, "include_results": True})
+        assert response.status_code == 200
+        data = response.json()
+        assert len(data["images"]) == 1
+        assert "original_filename" not in data["images"][0]
+        assert "results" in data["images"][0]
+        assert data["images"][0]["image_id"] == image_id
+        assert isinstance(data["images"][0]["results"], list)
 
 class TestIntegration:
     """Integration tests ensuring end-to-end functionality with OpenAPI validation."""

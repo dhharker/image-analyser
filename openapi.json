@@ -118,6 +118,16 @@
               "enum": ["asc", "desc"],
               "default": "desc"
             }
+          },
+          {
+            "name": "include_results",
+            "in": "query",
+            "description": "When true, returns only image IDs and completed analysis results (or error messages for failed analyses). When false, returns full image metadata.",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -138,12 +148,26 @@
                         "type": "object",
                         "properties": {
                           "image_id": { "type": "string", "description": "SHA256 hash identifier for the image" },
-                          "original_filename": { "type": "string" },
-                          "content_type": { "type": "string" },
-                          "size_bytes": { "type": "integer" },
-                          "uploaded_at": { "type": "string", "format": "date-time" }
+                          "original_filename": { "type": "string", "description": "Original filename (only when include_results=false)" },
+                          "content_type": { "type": "string", "description": "MIME type (only when include_results=false)" },
+                          "size_bytes": { "type": "integer", "description": "File size in bytes (only when include_results=false)" },
+                          "uploaded_at": { "type": "string", "format": "date-time", "description": "Upload timestamp (only when include_results=false)" },
+                          "results": {
+                            "type": "array",
+                            "description": "Completed analysis results (only when include_results=true)",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "analysis_name": { "type": "string", "description": "Name of the analysis" },
+                                "status": { "type": "string", "enum": ["completed", "failed"], "description": "Status of the analysis" },
+                                "result": { "type": ["object", "array"], "description": "Analysis result data (only for completed analyses)" },
+                                "error": { "type": "string", "description": "Error message (only for failed analyses)" }
+                              },
+                              "required": ["analysis_name", "status"]
+                            }
+                          }
                         },
-                        "required": ["image_id", "original_filename", "content_type", "size_bytes", "uploaded_at"]
+                        "required": ["image_id"]
                       }
                     }
                   },
