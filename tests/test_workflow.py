@@ -534,8 +534,9 @@ class TestWorkerProcess:
         self.analysis_executor.execute_task.return_value = {"result": "success"}
         # Mock database queries
         mock_db.query.return_value.first.return_value = [datetime.now(timezone.utc)]
-        with patch('app.workflow.worker.get_db') as mock_get_db:
-            mock_get_db.return_value = iter([mock_db])
+        
+        # Mock the worker's database session
+        with patch.object(self.worker, '_get_db_session', return_value=mock_db):
             # Patch mark_task_running to expect task.id
             self.task_queue.mark_task_running = Mock()
             self.worker._execute_task(mock_task)
@@ -563,9 +564,8 @@ class TestWorkerProcess:
         # Mock database queries
         mock_db.query.return_value.first.return_value = [datetime.now(timezone.utc)]
         
-        with patch('app.workflow.worker.get_db') as mock_get_db:
-            mock_get_db.return_value = iter([mock_db])
-            
+        # Mock the worker's database session
+        with patch.object(self.worker, '_get_db_session', return_value=mock_db):
             self.worker._execute_task(mock_task)
             
             # Verify task was marked as failed

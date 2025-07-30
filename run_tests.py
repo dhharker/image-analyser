@@ -344,7 +344,7 @@ def main():
     core_success = run_command(core_test_command, "Core workflow test", env)
     
     # Run pytest tests (may fail due to OpenAPI issues)
-    test_command = "python -m pytest tests/ -q"
+    test_command = "python -m pytest tests/"
     pytest_success = run_command(test_command, "Pytest test suite", env)
     
     # Test service startup

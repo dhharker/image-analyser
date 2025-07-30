@@ -122,98 +122,122 @@ class TaskQueue:
     
     def mark_task_running(self, task_id: int, worker_id: str, db: Session):
         """Mark a task as running."""
-        task = db.query(Task).filter(Task.id == task_id).first()
-        if not task:
-            logger.error(f"Task {task_id} not found")
-            return
-        task.status = TaskStatus.RUNNING
-        task.worker_id = worker_id
-        from datetime import datetime, timezone
-        task.started_at = datetime.now(timezone.utc)
-        db.add(task)
-        db.commit()
-        self.running_tasks[task.id] = True
+        try:
+            task = db.query(Task).filter(Task.id == task_id).first()
+            if not task:
+                logger.error(f"Task {task_id} not found")
+                return
+            task.status = TaskStatus.RUNNING
+            task.worker_id = worker_id
+            from datetime import datetime, timezone
+            task.started_at = datetime.now(timezone.utc)
+            db.add(task)
+            db.commit()
+            self.running_tasks[task.id] = True
+        except Exception as e:
+            logger.error(f"Failed to mark task {task_id} as running: {str(e)}")
+            try:
+                db.rollback()
+            except:
+                pass
+            raise
     
     def mark_task_completed(self, task_id: int, result_document: Dict[str, Any], db: Session):
         """Mark a task as completed with results."""
-        task = db.query(Task).filter(Task.id == task_id).first()
-        if not task:
-            logger.error(f"Task {task_id} not found")
-            return
-        
-        task.status = TaskStatus.COMPLETED
-        from datetime import datetime, timezone
-        task.completed_at = datetime.now(timezone.utc)
-        
-        # Check if result already exists
-        from app.database import Result
-        existing_result = db.query(Result).filter(
-            Result.image_id == task.image_id,
-            Result.analysis_name == task.analysis_name
-        ).first()
-        
-        if existing_result:
-            # Update existing result
-            existing_result.document = result_document
-            existing_result.completed_successfully = True
-            existing_result.completed_at = task.completed_at
-            db.add(existing_result)
-            logger.info(f"Updated existing result for task {task_id}")
-        else:
-            # Create new result record
+        try:
+            task = db.query(Task).filter(Task.id == task_id).first()
+            if not task:
+                logger.error(f"Task {task_id} not found")
+                return
+            
+            task.status = TaskStatus.COMPLETED
+            from datetime import datetime, timezone
+            task.completed_at = datetime.now(timezone.utc)
+            
+            # Check if result already exists
+            from app.database import Result
+            existing_result = db.query(Result).filter(
+                Result.image_id == task.image_id,
+                Result.analysis_name == task.analysis_name
+            ).first()
+            
+            if existing_result:
+                # Update existing result
+                existing_result.document = result_document
+                existing_result.completed_successfully = True
+                existing_result.completed_at = task.completed_at
+                db.add(existing_result)
+                logger.info(f"Updated existing result for task {task_id}")
+            else:
+                # Create new result record
+                result = Result(
+                    image_id=task.image_id,
+                    analysis_name=task.analysis_name,
+                    document=result_document,
+                    completed_successfully=True,
+                    started_at=task.started_at,
+                    completed_at=task.completed_at
+                )
+                db.add(result)
+                logger.info(f"Created new result for task {task_id}")
+            
+            db.commit()
+            
+            # Update dependency manager
+            self.dependency_manager.mark_task_completed(task.image_id, task.analysis_name)
+            
+            # Remove from running tasks
+            if task.id in self.running_tasks:
+                del self.running_tasks[task.id]
+            
+            logger.info(f"Task {task_id} completed successfully")
+        except Exception as e:
+            logger.error(f"Failed to mark task {task_id} as completed: {str(e)}")
+            try:
+                db.rollback()
+            except:
+                pass
+            raise
+    
+    def mark_task_failed(self, task_id: int, error_message: str, db: Session):
+        """Mark a task as failed with error."""
+        try:
+            task = db.query(Task).filter(Task.id == task_id).first()
+            if not task:
+                logger.error(f"Task {task_id} not found")
+                return
+            
+            task.status = TaskStatus.FAILED
+            from datetime import datetime, timezone
+            task.completed_at = datetime.now(timezone.utc)
+            task.error_message = error_message
+            
+            # Create result record
+            from app.database import Result
             result = Result(
                 image_id=task.image_id,
                 analysis_name=task.analysis_name,
-                document=result_document,
-                completed_successfully=True,
+                document=None,
+                completed_successfully=False,
+                error=error_message,
                 started_at=task.started_at,
                 completed_at=task.completed_at
             )
             db.add(result)
-            logger.info(f"Created new result for task {task_id}")
-        
-        db.commit()
-        
-        # Update dependency manager
-        self.dependency_manager.mark_task_completed(task.image_id, task.analysis_name)
-        
-        # Remove from running tasks
-        if task.id in self.running_tasks:
-            del self.running_tasks[task.id]
-        
-        logger.info(f"Task {task_id} completed successfully")
-    
-    def mark_task_failed(self, task_id: int, error_message: str, db: Session):
-        """Mark a task as failed with error."""
-        task = db.query(Task).filter(Task.id == task_id).first()
-        if not task:
-            logger.error(f"Task {task_id} not found")
-            return
-        
-        task.status = TaskStatus.FAILED
-        from datetime import datetime, timezone
-        task.completed_at = datetime.now(timezone.utc)
-        task.error_message = error_message
-        
-        # Create result record
-        from app.database import Result
-        result = Result(
-            image_id=task.image_id,
-            analysis_name=task.analysis_name,
-            document=None,
-            completed_successfully=False,
-            error=error_message,
-            started_at=task.started_at,
-            completed_at=task.completed_at
-        )
-        db.add(result)
-        db.commit()
-        
-        # Remove from running tasks
-        if task.id in self.running_tasks:
-            del self.running_tasks[task.id]
-        
-        logger.error(f"Task {task_id} failed: {error_message}")
+            db.commit()
+            
+            # Remove from running tasks
+            if task.id in self.running_tasks:
+                del self.running_tasks[task.id]
+            
+            logger.error(f"Task {task_id} failed: {error_message}")
+        except Exception as e:
+            logger.error(f"Failed to mark task {task_id} as failed: {str(e)}")
+            try:
+                db.rollback()
+            except:
+                pass
+            raise
     
     def recover_running_tasks(self, db: Session):
         """Recover tasks that were running when the system restarted."""

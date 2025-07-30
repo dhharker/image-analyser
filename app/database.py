@@ -6,7 +6,18 @@ import enum
 
 # Database configuration
 DATABASE_URL = "sqlite:///./image_analysis.db"
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+engine = create_engine(
+    DATABASE_URL, 
+    connect_args={
+        "check_same_thread": False,
+        "timeout": 30,  # 30 second timeout for busy database
+        "isolation_level": None  # Use autocommit mode for better concurrency
+    },
+    pool_pre_ping=True,  # Verify connections before use
+    pool_recycle=3600,   # Recycle connections every hour
+    pool_size=10,        # Maximum number of connections
+    max_overflow=20      # Additional connections when pool is full
+)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()

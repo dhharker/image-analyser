@@ -3,7 +3,7 @@ import time
 import uuid
 from typing import Optional, Dict
 from sqlalchemy.orm import Session
-from app.database import Worker, WorkerStatus, WorkerType, Task, TaskStatus, ResourceType, get_db
+from app.database import Worker, WorkerStatus, WorkerType, Task, TaskStatus, ResourceType, get_db, SessionLocal
 from app.workflow.task_queue import TaskQueue
 from app.workflow.analysis_executor import AnalysisExecutor
 from app.workflow.dependency_manager import DependencyManager
@@ -24,6 +24,7 @@ class WorkerProcess:
         self.running = False
         self.current_task: Optional[Task] = None
         self.thread: Optional[threading.Thread] = None
+        self.db_session: Optional[Session] = None
         
     def start(self):
         """Start the worker process."""
@@ -40,7 +41,15 @@ class WorkerProcess:
         self.running = False
         if self.thread:
             self.thread.join()
+        if self.db_session:
+            self.db_session.close()
         logger.info(f"Worker {self.worker_id} stopped")
+    
+    def _get_db_session(self) -> Session:
+        """Get a database session for this worker thread."""
+        if self.db_session is None:
+            self.db_session = SessionLocal()
+        return self.db_session
     
     def _work_loop(self):
         """Main work loop for the worker."""
@@ -48,7 +57,8 @@ class WorkerProcess:
             try:
                 # Get next task
                 resource_type = ResourceType.CPU if self.worker_type == WorkerType.CPU else ResourceType.GPU
-                db = next(get_db())
+                db = self._get_db_session()
+                
                 try:
                     task = self.task_queue.get_next_task(resource_type, db)
                     if task:
@@ -63,15 +73,21 @@ class WorkerProcess:
                         else:
                             # Still no tasks, sleep briefly
                             time.sleep(1)
-                finally:
-                    db.close()
+                except Exception as e:
+                    logger.error(f"Worker {self.worker_id} error: {str(e)}")
+                    # Rollback any pending transaction
+                    try:
+                        db.rollback()
+                    except:
+                        pass
+                    time.sleep(5)  # Wait before retrying
             except Exception as e:
-                logger.error(f"Worker {self.worker_id} error: {str(e)}")
+                logger.error(f"Worker {self.worker_id} critical error: {str(e)}")
                 time.sleep(5)  # Wait before retrying
     
     def _execute_task(self, task: Task):
         """Execute a single task."""
-        db = next(get_db())
+        db = self._get_db_session()
         try:
             # Mark task as running
             self.current_task = task
@@ -101,18 +117,35 @@ class WorkerProcess:
             
         finally:
             self.current_task = None
-            db.close()
     
     def _update_worker_status(self, status: WorkerStatus, current_task_id: Optional[int], db: Session):
         """Update worker status in database."""
-        worker = db.query(Worker).filter(Worker.id == self.worker_id).first()
-        if worker:
-            worker.status = status
+        try:
             from datetime import datetime, timezone
-            worker.last_heartbeat = datetime.now(timezone.utc)
-            worker.current_task_id = current_task_id
-            db.add(worker)
-            db.commit()
+            worker = db.query(Worker).filter(Worker.id == self.worker_id).first()
+            if worker:
+                worker.status = status
+                worker.last_heartbeat = datetime.now(timezone.utc)
+                worker.current_task_id = current_task_id
+                db.add(worker)
+                db.commit()
+            else:
+                # Create worker record if it doesn't exist
+                worker = Worker(
+                    id=self.worker_id,
+                    worker_type=self.worker_type,
+                    status=status,
+                    last_heartbeat=datetime.now(timezone.utc),
+                    current_task_id=current_task_id
+                )
+                db.add(worker)
+                db.commit()
+        except Exception as e:
+            logger.error(f"Failed to update worker status: {str(e)}")
+            try:
+                db.rollback()
+            except:
+                pass
 
 class WorkerPool:
     """Manages a pool of worker processes."""
