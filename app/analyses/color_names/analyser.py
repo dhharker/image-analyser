@@ -73,255 +73,13 @@ TARGET_COLORS = {
     "grey": "#808080"
 }
 
-# Mapping from webcolors CSS3 names to our target colors
-WEBCOLORS_TO_TARGET = {
-    # Reds
-    "red": "red",
-    "darkred": "red",
-    "crimson": "red",
-    "firebrick": "red",
-    "indianred": "red",
-    "lightcoral": "red",
-    "salmon": "red",
-    "darksalmon": "red",
-    "lightsalmon": "red",
-    "orangered": "red",
-    "tomato": "red",
-    "coral": "red",
-    "lightcoral": "red",
-    "mistyrose": "red",
-    "seashell": "red",
-    "lavenderblush": "red",
-    "palevioletred": "red",
-    "hotpink": "red",
-    "deeppink": "red",
-    "mediumvioletred": "red",
-    "maroon": "red",
-    "brown": "red",
-    "saddlebrown": "red",
-    "sienna": "red",
-    "chocolate": "red",
-    "darkgoldenrod": "red",
-    "peru": "red",
-    "rosybrown": "red",
-    "goldenrod": "red",
-    "darkgoldenrod": "red",
-    "burlywood": "red",
-    "wheat": "red",
-    "navajowhite": "red",
-    "bisque": "red",
-    "blanchedalmond": "red",
-    "cornsilk": "red",
-    
-    # Pinks
-    "pink": "pink",
-    "lightpink": "pink",
-    "hotpink": "pink",
-    "deeppink": "pink",
-    "mediumvioletred": "pink",
-    "palevioletred": "pink",
-    
-    # Oranges
-    "orange": "orange",
-    "darkorange": "orange",
-    "orangered": "orange",
-    
-    # Yellows
-    "yellow": "yellow",
-    "gold": "yellow",
-    "lightyellow": "yellow",
-    "lemonchiffon": "yellow",
-    "lightgoldenrodyellow": "yellow",
-    "papayawhip": "yellow",
-    "moccasin": "yellow",
-    "peachpuff": "yellow",
-    "palegoldenrod": "yellow",
-    "khaki": "yellow",
-    "darkkhaki": "yellow",
-    "goldenrod": "yellow",
-    "darkgoldenrod": "yellow",
-    "orange": "yellow",
-    "darkorange": "yellow",
-    "wheat": "yellow",
-    "navajowhite": "yellow",
-    "bisque": "yellow",
-    "blanchedalmond": "yellow",
-    "cornsilk": "yellow",
-    "oldlace": "yellow",
-    "floralwhite": "yellow",
-    "seashell": "yellow",
-    "ivory": "yellow",
-    "honeydew": "yellow",
-    "mintcream": "yellow",
-    "azure": "yellow",
-    "aliceblue": "yellow",
-    "ghostwhite": "yellow",
-    "snow": "yellow",
-    "whitesmoke": "yellow",
-    
-    # Greens
-    "green": "green",
-    "lime": "green",
-    "limegreen": "green",
-    "forestgreen": "green",
-    "greenyellow": "green",
-    "darkgreen": "green",
-    "darkolivegreen": "green",
-    "darkseagreen": "green",
-    "lightgreen": "green",
-    "palegreen": "green",
-    "mediumspringgreen": "green",
-    "springgreen": "green",
-    "seagreen": "green",
-    "mediumseagreen": "green",
-    "mediumaquamarine": "green",
-    "aquamarine": "green",
-    "lightseagreen": "green",
-    "mediumturquoise": "green",
-    "turquoise": "green",
-    "darkturquoise": "green",
-    "teal": "green",
-    "darkcyan": "green",
-    "lightcyan": "green",
-    "cyan": "green",
-    "paleturquoise": "green",
-    
-    # Blues
-    "blue": "blue",
-    "mediumblue": "blue",
-    "darkblue": "blue",
-    "midnightblue": "blue",
-    "royalblue": "blue",
-    "steelblue": "blue",
-    "dodgerblue": "blue",
-    "deepskyblue": "blue",
-    "cornflowerblue": "blue",
-    "skyblue": "blue",
-    "lightskyblue": "blue",
-    "lightsteelblue": "blue",
-    "powderblue": "blue",
-    "lightblue": "blue",
-    
-    # Purples
-    "purple": "purple",
-    "darkmagenta": "purple",
-    "darkviolet": "purple",
-    "darkorchid": "purple",
-    "darkorchid": "purple",
-    "mediumorchid": "purple",
-    "thistle": "purple",
-    "plum": "purple",
-    "violet": "purple",
-    "magenta": "purple",
-    "fuchsia": "purple",
-    "orchid": "purple",
-    "mediumvioletred": "purple",
-    "blueviolet": "purple",
-    "darkviolet": "purple",
-    "darkorchid": "purple",
-    "mediumorchid": "purple",
-    "mediumpurple": "purple",
-    "mediumslateblue": "purple",
-    "slateblue": "purple",
-    "darkslateblue": "purple",
-    "mediumslateblue": "purple",
-    
-    # Browns
-    "brown": "brown",
-    "maroon": "brown",
-    "saddlebrown": "brown",
-    "sienna": "brown",
-    "chocolate": "brown",
-    "darkgoldenrod": "brown",
-    "peru": "brown",
-    "rosybrown": "brown",
-    "goldenrod": "brown",
-    "darkgoldenrod": "brown",
-    "burlywood": "brown",
-    "wheat": "brown",
-    "navajowhite": "brown",
-    "bisque": "brown",
-    "blanchedalmond": "brown",
-    "cornsilk": "brown",
-    
-    # Tans
-    "tan": "tan",
-    "burlywood": "tan",
-    "wheat": "tan",
-    "navajowhite": "tan",
-    "bisque": "tan",
-    "blanchedalmond": "tan",
-    "cornsilk": "tan",
-    "oldlace": "tan",
-    "floralwhite": "tan",
-    "seashell": "tan",
-    "ivory": "tan",
-    "honeydew": "tan",
-    "mintcream": "tan",
-    "azure": "tan",
-    "aliceblue": "tan",
-    "ghostwhite": "tan",
-    "snow": "tan",
-    "whitesmoke": "tan",
-    
-    # Blacks
-    "black": "black",
-    
-    # Whites
-    "white": "white",
-    "antiquewhite": "white",
-    "aqua": "white",
-    "azure": "white",
-    "beige": "white",
-    "cornsilk": "white",
-    "eggshell": "white",
-    "floralwhite": "white",
-    "gainsboro": "white",
-    "ghostwhite": "white",
-    "honeydew": "white",
-    "ivory": "white",
-    "lavender": "white",
-    "lavenderblush": "white",
-    "lemonchiffon": "white",
-    "linen": "white",
-    "mintcream": "white",
-    "mistyrose": "white",
-    "moccasin": "white",
-    "navajowhite": "white",
-    "oldlace": "white",
-    "papayawhip": "white",
-    "peachpuff": "white",
-    "seashell": "white",
-    "snow": "white",
-    "thistle": "white",
-    "wheat": "white",
-    "whitesmoke": "white",
-    
-    # Greys
-    "gray": "grey",
-    "grey": "grey",
-    "darkgray": "grey",
-    "darkgrey": "grey",
-    "silver": "grey",
-    "lightgray": "grey",
-    "lightgrey": "grey",
-    "dimgray": "grey",
-    "dimgrey": "grey",
-    "lightslategray": "grey",
-    "lightslategrey": "grey",
-    "slategray": "grey",
-    "slategrey": "grey",
-    "darkslategray": "grey",
-    "darkslategrey": "grey"
-}
-
 def hex_to_rgb(hex_color: str) -> Tuple[int, int, int]:
     """Convert hex color to RGB tuple."""
     hex_color = hex_color.lstrip('#')
     return tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
 
 def rgb_to_hsv(rgb: Tuple[int, int, int]) -> Tuple[float, float, float]:
-    """Convert RGB to HSV."""
+    """Convert RGB to HSV using colorsys."""
     r, g, b = [x/255.0 for x in rgb]
     return colorsys.rgb_to_hsv(r, g, b)
 
@@ -335,33 +93,14 @@ def color_distance(color1: Tuple[int, int, int], color2: Tuple[int, int, int]) -
     s_diff = abs(hsv1[1] - hsv2[1])
     v_diff = abs(hsv1[2] - hsv2[2])
     
-    # Special case: if input color has high saturation (>0.5), heavily weight hue
-    # This prevents reds from being classified as white
-    if hsv1[1] > 0.5:
-        return (h_diff * 0.9 + s_diff * 0.08 + v_diff * 0.02)
-    else:
-        # For colors with low saturation, weight value more heavily
-        saturation_factor = hsv1[1]
-        hue_weight = 0.7 + (saturation_factor * 0.3)
-        value_weight = 0.1 + ((1 - saturation_factor) * 0.4)
-        saturation_weight = 1.0 - hue_weight - value_weight
-        return (h_diff * hue_weight + s_diff * saturation_weight + v_diff * value_weight)
+    # Weight hue more heavily than saturation and value
+    return (h_diff * 0.7 + s_diff * 0.2 + v_diff * 0.1)
 
 def hex_to_color_name(hex_color: str) -> str:
     """
-    Convert a hex color to the closest English color name from our target set.
-    Uses webcolors for exact matches, then finds closest target color.
+    Convert a hex color to the closest English color name using simple numerical distance.
     """
     hex_color = hex_color.lower()
-    
-    # Try webcolors first for exact CSS3 matches
-    try:
-        webcolor_name = webcolors.hex_to_name(hex_color)
-        # Map webcolor name to our target colors
-        if webcolor_name in WEBCOLORS_TO_TARGET:
-            return WEBCOLORS_TO_TARGET[webcolor_name]
-    except ValueError:
-        pass
     
     # Convert hex to RGB
     try:
@@ -369,7 +108,7 @@ def hex_to_color_name(hex_color: str) -> str:
     except:
         return 'grey'  # fallback
     
-    # Find the closest target color
+    # Find the closest target color using simple Euclidean distance
     min_distance = float('inf')
     closest_color = 'grey'  # default
     
@@ -416,4 +155,4 @@ def analyse_image(inputs: dict) -> Union[List[List[Union[str, float]]], dict]:
         return result
         
     except Exception as e:
-        return {"error": str(e)} 
+        return {"error": str(e)}
