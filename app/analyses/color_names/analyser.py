@@ -3,6 +3,7 @@ from typing import List, Tuple, Union
 from PIL import Image
 import numpy as np
 from collections import defaultdict
+import webcolors
 
 # Analysis metadata
 name = "color_names"
@@ -55,83 +56,245 @@ output_schema = {
 # Dependencies - this analysis depends on colors analysis
 dependencies = ["colors"]
 
-# Define the color mapping from hex to English words
-COLOR_MAPPING = {
-    # Red family
-    "red": ["#ff0000", "#ff1111", "#ff2222", "#ff3333", "#ff4444", "#ff5555", "#ff6666", "#ff7777", "#ff8888", "#ff9999", "#ffaaaa", "#ffbbbb", "#ffcccc", "#ffdddd", "#ffeeee", "#ffffff"],
-    "pink": ["#ff0080", "#ff1180", "#ff2280", "#ff3380", "#ff4480", "#ff5580", "#ff6680", "#ff7780", "#ff8880", "#ff9980", "#ffaa80", "#ffbb80", "#ffcc80", "#ffdd80", "#ffee80", "#ffff80"],
-    
-    # Orange family
-    "orange": ["#ff8000", "#ff8800", "#ff9000", "#ff9800", "#ffa000", "#ffa800", "#ffb000", "#ffb800", "#ffc000", "#ffc800", "#ffd000", "#ffd800", "#ffe000", "#ffe800", "#fff000", "#fff800"],
-    
-    # Yellow family
-    "yellow": ["#ffff00", "#ffff11", "#ffff22", "#ffff33", "#ffff44", "#ffff55", "#ffff66", "#ffff77", "#ffff88", "#ffff99", "#ffffaa", "#ffffbb", "#ffffcc", "#ffffdd", "#ffffee", "#ffffff"],
-    
-    # Blue family
-    "blue": ["#0000ff", "#1111ff", "#2222ff", "#3333ff", "#4444ff", "#5555ff", "#6666ff", "#7777ff", "#8888ff", "#9999ff", "#aaaaff", "#bbbbff", "#ccccff", "#ddddff", "#eeeeff", "#ffffff"],
-    
-    # Purple family
-    "purple": ["#8000ff", "#8800ff", "#9000ff", "#9800ff", "#a000ff", "#a800ff", "#b000ff", "#b800ff", "#c000ff", "#c800ff", "#d000ff", "#d800ff", "#e000ff", "#e800ff", "#f000ff", "#f800ff"],
-    
-    # Brown family
-    "brown": ["#8b4513", "#a0522d", "#cd853f", "#d2691e", "#daa520", "#b8860b", "#d2b48c", "#f4a460", "#deb887", "#f5deb3", "#d2691e", "#cd853f", "#a0522d", "#8b4513"],
-    
-    # Tan family
-    "tan": ["#d2b48c", "#f5deb3", "#f4a460", "#deb887", "#d2691e", "#cd853f", "#a0522d", "#8b4513", "#f4a460", "#deb887", "#f5deb3", "#d2691e", "#cd853f", "#a0522d"],
-    
-    # Black family
-    "black": ["#000000", "#111111", "#222222", "#333333", "#444444", "#555555", "#666666", "#777777", "#888888", "#999999", "#aaaaaa", "#bbbbbb", "#cccccc", "#dddddd", "#eeeeee"],
-    
-    # White family
-    "white": ["#ffffff", "#fefefe", "#fdfdfd", "#fcfcfc", "#fbfbfb", "#fafafa", "#f9f9f9", "#f8f8f8", "#f7f7f7", "#f6f6f6", "#f5f5f5", "#f4f4f4", "#f3f3f3", "#f2f2f2", "#f1f1f1", "#f0f0f0"],
-    
-    # Grey family
-    "grey": ["#808080", "#888888", "#909090", "#989898", "#a0a0a0", "#a8a8a8", "#b0b0b0", "#b8b8b8", "#c0c0c0", "#c8c8c8", "#d0d0d0", "#d8d8d8", "#e0e0e0", "#e8e8e8", "#f0f0f0", "#f8f8f8"]
+# Define our target color names and their representative hex values
+TARGET_COLORS = {
+    "red": "#ff0000",
+    "pink": "#ff0080", 
+    "orange": "#ff8000",
+    "yellow": "#ffff00",
+    "blue": "#0000ff",
+    "purple": "#8000ff",
+    "brown": "#8b4513",
+    "tan": "#d2b48c",
+    "black": "#000000",
+    "white": "#ffffff",
+    "grey": "#808080"
 }
 
-# Create reverse mapping for quick lookup
-HEX_TO_COLOR_NAME = {}
-for color_name, hex_colors in COLOR_MAPPING.items():
-    for hex_color in hex_colors:
-        HEX_TO_COLOR_NAME[hex_color.lower()] = color_name
+# Mapping from webcolors CSS3 names to our target colors
+WEBCOLORS_TO_TARGET = {
+    # Reds
+    "red": "red",
+    "darkred": "red",
+    "crimson": "red",
+    "firebrick": "red",
+    "indianred": "red",
+    "lightcoral": "red",
+    "salmon": "red",
+    "darksalmon": "red",
+    "lightsalmon": "red",
+    
+    # Pinks
+    "pink": "pink",
+    "lightpink": "pink",
+    "hotpink": "pink",
+    "deeppink": "pink",
+    "mediumvioletred": "pink",
+    "palevioletred": "pink",
+    
+    # Oranges
+    "orange": "orange",
+    "darkorange": "orange",
+    "orangered": "orange",
+    
+    # Yellows
+    "yellow": "yellow",
+    "gold": "yellow",
+    "lightyellow": "yellow",
+    "lemonchiffon": "yellow",
+    "lightgoldenrodyellow": "yellow",
+    "papayawhip": "yellow",
+    "moccasin": "yellow",
+    "peachpuff": "yellow",
+    "palegoldenrod": "yellow",
+    "khaki": "yellow",
+    "darkkhaki": "yellow",
+    
+    # Blues
+    "blue": "blue",
+    "mediumblue": "blue",
+    "darkblue": "blue",
+    "midnightblue": "blue",
+    "royalblue": "blue",
+    "steelblue": "blue",
+    "dodgerblue": "blue",
+    "deepskyblue": "blue",
+    "cornflowerblue": "blue",
+    "skyblue": "blue",
+    "lightskyblue": "blue",
+    "lightsteelblue": "blue",
+    "powderblue": "blue",
+    "lightblue": "blue",
+    "paleturquoise": "blue",
+    "aquamarine": "blue",
+    "mediumturquoise": "blue",
+    "turquoise": "blue",
+    "darkturquoise": "blue",
+    "lightseagreen": "blue",
+    "mediumaquamarine": "blue",
+    "cadetblue": "blue",
+    "darkcyan": "blue",
+    "teal": "blue",
+    "lightcyan": "blue",
+    "cyan": "blue",
+    
+    # Purples
+    "purple": "purple",
+    "darkmagenta": "purple",
+    "darkviolet": "purple",
+    "darkorchid": "purple",
+    "darkorchid": "purple",
+    "mediumorchid": "purple",
+    "thistle": "purple",
+    "plum": "purple",
+    "violet": "purple",
+    "magenta": "purple",
+    "fuchsia": "purple",
+    "orchid": "purple",
+    "mediumvioletred": "purple",
+    "blueviolet": "purple",
+    "darkviolet": "purple",
+    "darkorchid": "purple",
+    "mediumorchid": "purple",
+    "mediumpurple": "purple",
+    "mediumslateblue": "purple",
+    "slateblue": "purple",
+    "darkslateblue": "purple",
+    "mediumslateblue": "purple",
+    
+    # Browns
+    "brown": "brown",
+    "maroon": "brown",
+    "saddlebrown": "brown",
+    "sienna": "brown",
+    "chocolate": "brown",
+    "darkgoldenrod": "brown",
+    "peru": "brown",
+    "rosybrown": "brown",
+    "goldenrod": "brown",
+    "darkgoldenrod": "brown",
+    "burlywood": "brown",
+    "wheat": "brown",
+    "navajowhite": "brown",
+    "bisque": "brown",
+    "blanchedalmond": "brown",
+    "cornsilk": "brown",
+    
+    # Tans
+    "tan": "tan",
+    "burlywood": "tan",
+    "wheat": "tan",
+    "navajowhite": "tan",
+    "bisque": "tan",
+    "blanchedalmond": "tan",
+    "cornsilk": "tan",
+    "oldlace": "tan",
+    "floralwhite": "tan",
+    "seashell": "tan",
+    "ivory": "tan",
+    "honeydew": "tan",
+    "mintcream": "tan",
+    "azure": "tan",
+    "aliceblue": "tan",
+    "ghostwhite": "tan",
+    "snow": "tan",
+    "whitesmoke": "tan",
+    
+    # Blacks
+    "black": "black",
+    
+    # Whites
+    "white": "white",
+    "antiquewhite": "white",
+    "aqua": "white",
+    "azure": "white",
+    "beige": "white",
+    "cornsilk": "white",
+    "eggshell": "white",
+    "floralwhite": "white",
+    "gainsboro": "white",
+    "ghostwhite": "white",
+    "honeydew": "white",
+    "ivory": "white",
+    "lavender": "white",
+    "lavenderblush": "white",
+    "lemonchiffon": "white",
+    "linen": "white",
+    "mintcream": "white",
+    "mistyrose": "white",
+    "moccasin": "white",
+    "navajowhite": "white",
+    "oldlace": "white",
+    "papayawhip": "white",
+    "peachpuff": "white",
+    "seashell": "white",
+    "snow": "white",
+    "thistle": "white",
+    "wheat": "white",
+    "whitesmoke": "white",
+    
+    # Greys
+    "gray": "grey",
+    "grey": "grey",
+    "darkgray": "grey",
+    "darkgrey": "grey",
+    "silver": "grey",
+    "lightgray": "grey",
+    "lightgrey": "grey",
+    "dimgray": "grey",
+    "dimgrey": "grey",
+    "lightslategray": "grey",
+    "lightslategrey": "grey",
+    "slategray": "grey",
+    "slategrey": "grey",
+    "darkslategray": "grey",
+    "darkslategrey": "grey"
+}
+
+def hex_to_rgb(hex_color: str) -> Tuple[int, int, int]:
+    """Convert hex color to RGB tuple."""
+    hex_color = hex_color.lstrip('#')
+    return tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
+
+def color_distance(color1: Tuple[int, int, int], color2: Tuple[int, int, int]) -> float:
+    """Calculate Euclidean distance between two RGB colors."""
+    return sum((a - b) ** 2 for a, b in zip(color1, color2)) ** 0.5
 
 def hex_to_color_name(hex_color: str) -> str:
     """
-    Convert a hex color to the closest English color name.
-    Returns 'grey' as default if no match is found.
+    Convert a hex color to the closest English color name from our target set.
+    Uses webcolors for exact matches, then finds closest target color.
     """
     hex_color = hex_color.lower()
     
-    # Exact match first
-    if hex_color in HEX_TO_COLOR_NAME:
-        return HEX_TO_COLOR_NAME[hex_color]
-    
-    # If no exact match, find the closest color by RGB distance
+    # Try webcolors first for exact CSS3 matches
     try:
-        # Parse hex color
-        r = int(hex_color[1:3], 16)
-        g = int(hex_color[3:5], 16)
-        b = int(hex_color[5:7], 16)
-        
-        min_distance = float('inf')
-        closest_color = 'grey'  # default
-        
-        for color_name, hex_colors in COLOR_MAPPING.items():
-            for ref_hex in hex_colors:
-                ref_r = int(ref_hex[1:3], 16)
-                ref_g = int(ref_hex[3:5], 16)
-                ref_b = int(ref_hex[5:7], 16)
-                
-                # Calculate Euclidean distance in RGB space
-                distance = ((r - ref_r) ** 2 + (g - ref_g) ** 2 + (b - ref_b) ** 2) ** 0.5
-                
-                if distance < min_distance:
-                    min_distance = distance
-                    closest_color = color_name
-        
-        return closest_color
+        webcolor_name = webcolors.hex_to_name(hex_color)
+        # Map webcolor name to our target colors
+        if webcolor_name in WEBCOLORS_TO_TARGET:
+            return WEBCOLORS_TO_TARGET[webcolor_name]
+    except ValueError:
+        pass
+    
+    # Convert hex to RGB
+    try:
+        rgb = hex_to_rgb(hex_color)
     except:
-        return 'grey'
+        return 'grey'  # fallback
+    
+    # Find the closest target color
+    min_distance = float('inf')
+    closest_color = 'grey'  # default
+    
+    for color_name, target_hex in TARGET_COLORS.items():
+        target_rgb = hex_to_rgb(target_hex)
+        distance = color_distance(rgb, target_rgb)
+        
+        if distance < min_distance:
+            min_distance = distance
+            closest_color = color_name
+    
+    return closest_color
 
 def analyse_image_color_names(image_path: str, colors_result: List[List[Union[str, float]]]) -> Union[List[List[Union[str, float]]], dict]:
     """
