@@ -90,11 +90,28 @@ class TaskQueue:
         # Get all pending tasks and check if they're ready
         pending_tasks = db.query(Task).filter(Task.status == TaskStatus.PENDING).all()
         
+        # Batch updates to avoid disk I/O errors
+        tasks_to_update = []
         for task in pending_tasks:
             if self.dependency_manager.is_task_ready(task.image_id, task.analysis_name, db):
-                # Mark task as ready
-                task.status = TaskStatus.READY
-                db.add(task)
+                tasks_to_update.append(task.id)
+        
+        # Update tasks in batches
+        if tasks_to_update:
+            batch_size = 10  # Process in smaller batches
+            for i in range(0, len(tasks_to_update), batch_size):
+                batch = tasks_to_update[i:i + batch_size]
+                try:
+                    db.query(Task).filter(Task.id.in_(batch)).update(
+                        {Task.status: TaskStatus.READY},
+                        synchronize_session=False
+                    )
+                    db.commit()
+                except Exception as e:
+                    logger.error(f"Failed to update task batch {i//batch_size + 1}: {str(e)}")
+                    db.rollback()
+                    # Continue with next batch instead of failing completely
+                    continue
         
         # Get all ready tasks (including newly promoted ones)
         ready_tasks = db.query(Task).filter(Task.status == TaskStatus.READY).all()
@@ -102,8 +119,6 @@ class TaskQueue:
         for task in ready_tasks:
             # Add only the task ID to the appropriate ready queue
             self.ready_tasks[task.resource_type].append(task.id)
-        
-        db.commit()
         
         cpu_count = len(self.ready_tasks[ResourceType.CPU])
         gpu_count = len(self.ready_tasks[ResourceType.GPU])
