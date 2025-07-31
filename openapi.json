@@ -148,12 +148,12 @@
                               "type": "object",
                               "properties": {
                                 "status": { "type": "string", "enum": ["completed", "failed"], "description": "Status of the analysis" },
-                                "result": { "type": ["object", "array"], "description": "Analysis result data (only for completed analyses)" },
+                                "result": { "type": ["object", "array"], "description": "Analysis result data (only for completed analyses). Schema varies by analysis type. See /analyses/{analysis_name}/schema.json for specific schemas." },
                                 "error": { "type": "string", "description": "Error message (only for failed analyses)" }
                               },
                               "required": ["status"]
                             },
-                            "description": "Analysis results keyed by analysis name. Only includes analyses that have completed or failed."
+                            "description": "Analysis results keyed by analysis name. Only includes analyses that have completed or failed. Each analysis type has its own result schema. Available schemas: colors (/analyses/colors/schema.json), brightness (/analyses/brightness/schema.json), color_names (/analyses/color_names/schema.json)."
                           }
                         },
                         "required": ["image_id", "original_filename", "content_type", "size_bytes", "uploaded_at", "results"]
@@ -308,7 +308,7 @@
     "/images/{image_id}/results": {
       "get": {
         "summary": "Get analysis results for an image",
-        "description": "Returns all analysis results for the specified image.",
+        "description": "Returns all analysis results for the specified image. Each analysis type has its own result schema. Available schemas: colors (/analyses/colors/schema.json), brightness (/analyses/brightness/schema.json), color_names (/analyses/color_names/schema.json).",
         "parameters": [
           {
             "name": "image_id",
@@ -339,7 +339,7 @@
                           "status": { "type": "string", "enum": ["completed", "failed", "running", "pending"], "description": "Status of the analysis" },
                           "started_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis started" },
                           "completed_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis completed" },
-                          "result": { "type": ["object", "array"], "description": "Analysis result data" },
+                          "result": { "type": ["object", "array"], "description": "Analysis result data. Schema varies by analysis type. See /analyses/{analysis_name}/schema.json for specific schemas." },
                           "error": { "type": "string", "description": "Error message if analysis failed" }
                         },
                         "required": ["analysis_name", "status"]
