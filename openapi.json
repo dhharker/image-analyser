@@ -145,18 +145,42 @@
                           "results": {
                             "type": "object",
                             "additionalProperties": {
-                              "type": "object",
-                              "properties": {
-                                "status": { "type": "string", "enum": ["completed", "failed"], "description": "Status of the analysis" },
-                                "result": { 
-                                  "type": ["object", "array"], 
-                                  "description": "Analysis result data (only for completed analyses). Schema varies by analysis type. Available schemas: colors (/analyses/colors/schema.json), brightness (/analyses/brightness/schema.json), color_names (/analyses/color_names/schema.json)."
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": { "type": "string", "enum": ["completed"], "description": "Status of the analysis" },
+                                    "result": { "$ref": "#/components/schemas/ColorsAnalysisResult" }
+                                  },
+                                  "required": ["status", "result"]
                                 },
-                                "error": { "type": "string", "description": "Error message (only for failed analyses)" }
-                              },
-                              "required": ["status"]
-                            },
-                            "description": "Analysis results keyed by analysis name. Only includes analyses that have completed or failed. Each analysis type has its own result schema. Available schemas: colors (/analyses/colors/schema.json), brightness (/analyses/brightness/schema.json), color_names (/analyses/color_names/schema.json)."
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": { "type": "string", "enum": ["completed"], "description": "Status of the analysis" },
+                                    "result": { "$ref": "#/components/schemas/BrightnessAnalysisResult" }
+                                  },
+                                  "required": ["status", "result"]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": { "type": "string", "enum": ["completed"], "description": "Status of the analysis" },
+                                    "result": { "$ref": "#/components/schemas/ColorNamesAnalysisResult" }
+                                  },
+                                  "required": ["status", "result"]
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": { "type": "string", "enum": ["failed"], "description": "Status of the analysis" },
+                                    "error": { "type": "string", "description": "Error message (only for failed analyses)" }
+                                  },
+                                  "required": ["status", "error"]
+                                }
+                              ],
+                              "description": "Analysis results keyed by analysis name. Only includes analyses that have completed or failed. Each analysis type has its own result schema."
+                            }
                           }
                         },
                         "required": ["image_id", "original_filename", "content_type", "size_bytes", "uploaded_at", "results"]
@@ -337,19 +361,62 @@
                       "type": "array",
                       "items": {
                         "type": "object",
-                        "type": "object",
-                        "properties": {
-                          "analysis_name": { "type": "string", "description": "Name of the analysis" },
-                          "status": { "type": "string", "enum": ["completed", "failed", "running", "pending"], "description": "Status of the analysis" },
-                          "started_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis started" },
-                          "completed_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis completed" },
-                          "result": { 
-                            "type": ["object", "array"], 
-                            "description": "Analysis result data. Schema varies by analysis type. Available schemas: colors (/analyses/colors/schema.json), brightness (/analyses/brightness/schema.json), color_names (/analyses/color_names/schema.json)."
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "analysis_name": { "type": "string", "description": "Name of the analysis" },
+                              "status": { "type": "string", "enum": ["completed"], "description": "Status of the analysis" },
+                              "started_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis started" },
+                              "completed_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis completed" },
+                              "result": { "$ref": "#/components/schemas/ColorsAnalysisResult" }
+                            },
+                            "required": ["analysis_name", "status", "result"]
                           },
-                          "error": { "type": "string", "description": "Error message if analysis failed" }
-                        },
-                        "required": ["analysis_name", "status"]
+                          {
+                            "type": "object",
+                            "properties": {
+                              "analysis_name": { "type": "string", "description": "Name of the analysis" },
+                              "status": { "type": "string", "enum": ["completed"], "description": "Status of the analysis" },
+                              "started_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis started" },
+                              "completed_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis completed" },
+                              "result": { "$ref": "#/components/schemas/BrightnessAnalysisResult" }
+                            },
+                            "required": ["analysis_name", "status", "result"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "analysis_name": { "type": "string", "description": "Name of the analysis" },
+                              "status": { "type": "string", "enum": ["completed"], "description": "Status of the analysis" },
+                              "started_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis started" },
+                              "completed_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis completed" },
+                              "result": { "$ref": "#/components/schemas/ColorNamesAnalysisResult" }
+                            },
+                            "required": ["analysis_name", "status", "result"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "analysis_name": { "type": "string", "description": "Name of the analysis" },
+                              "status": { "type": "string", "enum": ["failed"], "description": "Status of the analysis" },
+                              "started_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis started" },
+                              "completed_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis completed" },
+                              "error": { "type": "string", "description": "Error message if analysis failed" }
+                            },
+                            "required": ["analysis_name", "status", "error"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "analysis_name": { "type": "string", "description": "Name of the analysis" },
+                              "status": { "type": "string", "enum": ["running", "pending"], "description": "Status of the analysis" },
+                              "started_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis started" },
+                              "completed_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis completed" }
+                            },
+                            "required": ["analysis_name", "status"]
+                          }
+                        ]
                       }
                     }
                   },
@@ -673,6 +740,56 @@
           }
         },
         "required": ["detail"]
+      },
+      "ColorsAnalysisResult": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              { "type": "number", "minimum": 0, "maximum": 1 }
+            ]
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "description": "List of dominant colors with their proportions"
+      },
+      "BrightnessAnalysisResult": {
+        "type": "object",
+        "properties": {
+          "average_brightness": {
+            "type": "number",
+            "description": "Average brightness value (0-255)"
+          },
+          "brightness_histogram": {
+            "type": "array",
+            "items": {"type": "number"},
+            "description": "Histogram of brightness values"
+          },
+          "brightness_level": {
+            "type": "string",
+            "enum": ["dark", "medium", "bright"],
+            "description": "Categorical brightness level"
+          }
+        },
+        "required": ["average_brightness", "brightness_histogram", "brightness_level"]
+      },
+      "ColorNamesAnalysisResult": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {"type": "string", "description": "English color name"},
+              {"type": "number", "description": "Aggregated proportion of this color in the image"}
+            ]
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "description": "List of dominant colors with their proportions, converted to English color names"
       }
     }
   }
