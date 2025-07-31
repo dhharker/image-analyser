@@ -148,7 +148,10 @@
                               "type": "object",
                               "properties": {
                                 "status": { "type": "string", "enum": ["completed", "failed"], "description": "Status of the analysis" },
-                                "result": { "type": ["object", "array"], "description": "Analysis result data (only for completed analyses). Schema varies by analysis type. See /analyses/{analysis_name}/schema.json for specific schemas." },
+                                "result": { 
+                                  "type": ["object", "array"], 
+                                  "description": "Analysis result data (only for completed analyses). Schema varies by analysis type. Available schemas: colors (/analyses/colors/schema.json), brightness (/analyses/brightness/schema.json), color_names (/analyses/color_names/schema.json)."
+                                },
                                 "error": { "type": "string", "description": "Error message (only for failed analyses)" }
                               },
                               "required": ["status"]
@@ -334,12 +337,16 @@
                       "type": "array",
                       "items": {
                         "type": "object",
+                        "type": "object",
                         "properties": {
                           "analysis_name": { "type": "string", "description": "Name of the analysis" },
                           "status": { "type": "string", "enum": ["completed", "failed", "running", "pending"], "description": "Status of the analysis" },
                           "started_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis started" },
                           "completed_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis completed" },
-                          "result": { "type": ["object", "array"], "description": "Analysis result data. Schema varies by analysis type. See /analyses/{analysis_name}/schema.json for specific schemas." },
+                          "result": { 
+                            "type": ["object", "array"], 
+                            "description": "Analysis result data. Schema varies by analysis type. Available schemas: colors (/analyses/colors/schema.json), brightness (/analyses/brightness/schema.json), color_names (/analyses/color_names/schema.json)."
+                          },
                           "error": { "type": "string", "description": "Error message if analysis failed" }
                         },
                         "required": ["analysis_name", "status"]
