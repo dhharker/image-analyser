@@ -495,6 +495,61 @@
         }
       }
     },
+    "/analyses/{analysis_name}/schema.json": {
+      "get": {
+        "summary": "Get analysis output schema",
+        "description": "Returns the JSON schema for the output of a specific analysis. This schema defines the structure of analysis results returned by the specified analyzer.",
+        "parameters": [
+          {
+            "name": "analysis_name",
+            "in": "path",
+            "required": true,
+            "description": "Name of the analysis (e.g., 'colors', 'brightness', 'color_names')",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON schema for the analysis output",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "JSON Schema object defining the structure of analysis results"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - invalid analysis name",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPError" }
+              }
+            }
+          },
+          "404": {
+            "description": "Analysis schema not found",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPError" }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error - schema file is invalid",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPError" }
+              }
+            }
+          }
+        }
+      }
+    },
     "/reset": {
       "post": {
         "summary": "Reset all analysis data",
