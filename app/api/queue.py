@@ -4,7 +4,7 @@ from app.database import get_db, Task, Worker, TaskStatus, WorkerStatus, WorkerT
 
 router = APIRouter()
 
-@router.get("/")
+@router.get("")
 async def get_queue_status(db: Session = Depends(get_db)):
     """Get workflow queue status."""
     # Get worker statistics
