@@ -1,11 +1,15 @@
-from fastapi import HTTPException, Depends
+from fastapi import HTTPException, Depends, APIRouter
 from sqlalchemy.orm import Session
-from app.database import get_db, Image, Result, Task, TaskStatus
-from app.api.router import router
+from app.database import get_db, Image, Result
 import re
 
-@router.get("/images/{image_id}/results")
-async def get_image_results(image_id: str, db: Session = Depends(get_db)):
+router = APIRouter()
+
+@router.get("/{image_id}/results")
+async def get_image_results(
+    image_id: str,
+    db: Session = Depends(get_db)
+):
     """
     Get analysis results for an image.
     

@@ -1,11 +1,16 @@
 from fastapi import HTTPException, Depends
 from sqlalchemy.orm import Session
 from app.database import get_db, Image
-from app.api.router import router
+from fastapi import APIRouter
 import re
 
-@router.get("/images/{image_id}")
-async def get_image(image_id: str, db: Session = Depends(get_db)):
+router = APIRouter()
+
+@router.get("/{image_id}")
+async def get_image(
+    image_id: str,
+    db: Session = Depends(get_db)
+):
     """
     Retrieve information about an uploaded image using its SHA256 hash identifier.
     

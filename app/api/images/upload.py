@@ -1,13 +1,16 @@
-from fastapi import UploadFile, HTTPException, Depends, Request
+from fastapi import File, UploadFile, HTTPException, Depends
 from sqlalchemy.orm import Session
 from app.database import get_db, Image
-from app.api.router import router
 import hashlib
+import os
 import magic
 from PIL import Image as PILImage
 import io
 from pathlib import Path
 from datetime import datetime, timezone
+from fastapi import APIRouter
+
+router = APIRouter()
 
 # Create uploads directory
 UPLOAD_DIR = Path("uploads")
@@ -23,8 +26,11 @@ SUPPORTED_FORMATS = {
     "image/webp": ".webp"
 }
 
-@router.post("/images")
-async def upload_image(file: UploadFile, db: Session = Depends(get_db), request: Request = None):
+@router.post("/")
+async def upload_image(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db)
+):
     """
     Upload an image for analysis.
     

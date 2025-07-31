@@ -1,14 +1,15 @@
-from fastapi import Query, HTTPException, Depends
+from fastapi import Query, HTTPException, Depends, APIRouter
 from enum import Enum
 from sqlalchemy.orm import Session
 from app.database import get_db, Image, Result
-from app.api.router import router
+
+router = APIRouter()
 
 class SortOrder(str, Enum):
     ASC = "asc"
     DESC = "desc"
 
-@router.get("/images")
+@router.get("/")
 async def list_images(
     page: int = Query(1, ge=1, description="Page number (1-based)"),
     page_size: int = Query(20, ge=1, le=100, description="Number of items per page"),

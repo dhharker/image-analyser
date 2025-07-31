@@ -505,6 +505,77 @@
           }
         }
       }
+    },
+    "/reset": {
+      "post": {
+        "summary": "Reset all analysis data",
+        "description": "Delete all tasks and results from the database and trigger re-analysis of all images. This will cause the workflow engine to re-analyze all uploaded images.",
+        "parameters": [
+          {
+            "name": "confirm",
+            "in": "query",
+            "required": true,
+            "description": "Must be set to 'yes' to confirm the reset operation",
+            "schema": {
+              "type": "string",
+              "enum": ["yes"],
+              "description": "Confirmation parameter - must be exactly 'yes'"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reset completed successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": ["success"],
+                      "description": "Reset status"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Success message"
+                    },
+                    "deleted_tasks": {
+                      "type": "integer",
+                      "description": "Number of tasks deleted"
+                    },
+                    "deleted_results": {
+                      "type": "integer",
+                      "description": "Number of results deleted"
+                    },
+                    "note": {
+                      "type": "string",
+                      "description": "Additional information about the reset"
+                    }
+                  },
+                  "required": ["status", "message", "deleted_tasks", "deleted_results", "note"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - confirmation parameter not set to 'yes'",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPError" }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error - reset operation failed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPError" }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

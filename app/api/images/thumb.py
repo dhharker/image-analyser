@@ -1,18 +1,23 @@
-from fastapi import HTTPException, Depends, Response
+from fastapi import HTTPException, Depends, Response, APIRouter
 from sqlalchemy.orm import Session
 from app.database import get_db, Image
-from app.api.router import router
 from pathlib import Path
 from PIL import Image as PILImage
 import re
 import io
+import os
+
+router = APIRouter()
 
 THUMB_SIZE = (400, 400)
 THUMB_QUALITY = 50
 UPLOAD_DIR = Path("uploads")
 
-@router.get("/images/{image_id}/thumb.jpg", response_class=Response, responses={200: {"content": {"image/jpeg": {}}}})
-async def get_thumbnail(image_id: str, db: Session = Depends(get_db)):
+@router.get("/{image_id}/thumb.jpg", response_class=Response, responses={200: {"content": {"image/jpeg": {}}}})
+async def get_image_thumbnail(
+    image_id: str,
+    db: Session = Depends(get_db)
+):
     """
     Return a 400x400px crop-zoomed JPG thumbnail for the referenced image, caching the result.
     """

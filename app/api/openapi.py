@@ -1,4 +1,4 @@
-from app.api.router import router
+from fastapi import APIRouter
 import json
 
 def load_openapi_spec():
@@ -19,9 +19,9 @@ def load_openapi_spec():
     except Exception as e:
         raise RuntimeError(f"Failed to load or validate OpenAPI specification: {e}")
 
+router = APIRouter()
+
 @router.get("/openapi.json")
 async def get_openapi_spec():
-    """
-    Get the OpenAPI specification for the API.
-    """
+    """Get OpenAPI specification."""
     return load_openapi_spec() 
