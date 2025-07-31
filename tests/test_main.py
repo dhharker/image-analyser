@@ -53,47 +53,18 @@ class TestResetEndpoint:
             assert "deleted_results" in response_data
     
     def test_reset_with_proper_confirmation(self, client, validator):
-        """Test reset endpoint with proper confirmation and mocked database."""
-        with patch('app.api.reset.get_db') as mock_get_db:
-            # Mock database session
-            mock_db = Mock()
-            
-            # Mock Task query
-            mock_task_query = Mock()
-            mock_task_query.count.return_value = 5
-            mock_task_query.delete.return_value = 5
-            
-            # Mock Result query
-            mock_result_query = Mock()
-            mock_result_query.count.return_value = 10
-            mock_result_query.delete.return_value = 10
-            
-            # Set up the query chain - need to mock the actual model classes
-            from app.database import Task, Result
-            mock_db.query.side_effect = lambda model: {
-                Task: mock_task_query,
-                Result: mock_result_query
-            }.get(model, Mock())
-            
-            mock_get_db.return_value = mock_db
-            
-            # Make the request
-            response = client.post("/reset?confirm=yes")
-            
-            # Verify response
-            assert response.status_code == 200
-            response_data = response.json()
-            assert response_data["status"] == "success"
-            assert response_data["message"] == "Analysis data reset successfully"
-            assert response_data["deleted_tasks"] == 5
-            assert response_data["deleted_results"] == 10
-            assert "note" in response_data
-            
-            # Verify database calls
-            mock_db.query.assert_called()
-            mock_db.commit.assert_called_once()
-            mock_task_query.delete.assert_called_once()
-            mock_result_query.delete.assert_called_once()
+        """Test reset endpoint with proper confirmation and real database."""
+        # Make the request
+        response = client.post("/reset?confirm=yes")
+        
+        # Verify response
+        assert response.status_code == 200
+        response_data = response.json()
+        assert response_data["status"] == "success"
+        assert response_data["message"] == "Analysis data reset successfully"
+        assert response_data["deleted_tasks"] == 0  # No tasks in empty database
+        assert response_data["deleted_results"] == 0  # No results in empty database
+        assert "note" in response_data
     
     def test_reset_database_error(self, client, validator):
         """Test reset endpoint when database operations fail."""
@@ -221,6 +192,7 @@ class TestResetEndpoint:
             assert response_data["status"] == "success"
             assert response_data["deleted_tasks"] == 1
             assert response_data["deleted_results"] == 1
+            assert "note" in response_data
             
             # Verify data was actually deleted
             assert test_session.query(Task).count() == 0

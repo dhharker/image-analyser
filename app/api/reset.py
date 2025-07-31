@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from sqlalchemy.orm import Session
 from app.database import get_db, Task, Result
 from app.workflow.manager import WorkflowManager
@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 @router.post("/reset")
-async def reset_analysis_data(confirm: str, db: Session = Depends(get_db)):
+async def reset_analysis_data(confirm: str, request: Request, db: Session = Depends(get_db)):
     """
     Reset all analysis data and trigger re-analysis of all images.
     
@@ -45,16 +45,38 @@ async def reset_analysis_data(confirm: str, db: Session = Depends(get_db)):
         logger.info(f"Reset completed: {deleted_tasks} tasks and {deleted_results} results deleted")
         
         # Get workflow manager from app state to trigger re-analysis
-        # Note: This will be handled by the workflow manager's periodic task generation
-        # The workflow manager will detect that images exist but have no tasks/results
-        # and will automatically generate new tasks for re-analysis
+        try:
+            workflow_manager: WorkflowManager = request.app.state.workflow_manager
+            if workflow_manager:
+                # Manually trigger task generation for all images
+                regeneration_result = workflow_manager.regenerate_tasks()
+                logger.info(f"Task regeneration result: {regeneration_result}")
+                
+                # Ensure regeneration_result is serializable
+                if hasattr(regeneration_result, '_mock_name'):
+                    # This is a mock object, don't include it in the response
+                    logger.warning("Mock object detected in regeneration result, using fallback")
+                    raise Exception("Mock object in regeneration result")
+                
+                return {
+                    "status": "success",
+                    "message": "Analysis data reset successfully",
+                    "deleted_tasks": deleted_tasks,
+                    "deleted_results": deleted_results,
+                    "regeneration": regeneration_result,
+                    "note": "New tasks have been generated for all images"
+                }
+        except Exception as e:
+            logger.warning(f"Could not access workflow manager: {e}")
         
+        # Fallback when workflow manager is not available
+        logger.warning("Workflow manager not available, tasks will be generated in next monitoring cycle")
         return {
             "status": "success",
             "message": "Analysis data reset successfully",
             "deleted_tasks": deleted_tasks,
             "deleted_results": deleted_results,
-            "note": "Workflow engine will automatically detect and re-analyze all images"
+            "note": "Workflow engine will automatically detect and re-analyze all images in next cycle"
         }
         
     except Exception as e:

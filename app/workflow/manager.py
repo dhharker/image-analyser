@@ -258,4 +258,17 @@ class WorkflowManager:
             return status
             
         finally:
+            db.close()
+    
+    def regenerate_tasks(self) -> Dict[str, Any]:
+        """Manually trigger task generation for all images."""
+        db = next(get_db())
+        try:
+            tasks_created = self.task_queue.generate_missing_tasks(db)
+            return {
+                "status": "success",
+                "message": f"Generated {tasks_created} new tasks",
+                "tasks_created": tasks_created
+            }
+        finally:
             db.close() 
