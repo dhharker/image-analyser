@@ -68,13 +68,22 @@ class TestResetEndpoint:
     
     def test_reset_database_error(self, client, validator):
         """Test reset endpoint when database operations fail."""
-        with patch('app.api.reset.get_db') as mock_get_db:
-            mock_db = Mock()
-            from app.database import Task
-            mock_db.query.side_effect = lambda model: Mock() if model == Task else Mock()
-            mock_db.query.return_value.count.side_effect = Exception("Database error")
-            mock_get_db.return_value = mock_db
-            
+        from app.main import app
+        from app.database import get_db
+        
+        # Create a mock database that raises an exception
+        mock_db = Mock()
+        mock_query = Mock()
+        mock_query.count.side_effect = Exception("Database error")
+        mock_db.query.return_value = mock_query
+        
+        # Override the dependency to return our mock
+        def mock_get_db():
+            yield mock_db
+        
+        app.dependency_overrides[get_db] = mock_get_db
+        
+        try:
             response = client.post("/reset?confirm=yes")
             
             assert response.status_code == 500
@@ -84,26 +93,42 @@ class TestResetEndpoint:
             
             # Verify rollback was called
             mock_db.rollback.assert_called_once()
+        finally:
+            # Restore the original dependency override
+            app.dependency_overrides.clear()
     
     def test_reset_commit_error(self, client, validator):
         """Test reset endpoint when commit fails."""
-        with patch('app.api.reset.get_db') as mock_get_db:
-            mock_db = Mock()
-            from app.database import Task, Result
-            mock_task_query = Mock()
-            mock_task_query.count.return_value = 1
-            mock_task_query.delete.return_value = 1
-            mock_result_query = Mock()
-            mock_result_query.count.return_value = 1
-            mock_result_query.delete.return_value = 1
-            
-            mock_db.query.side_effect = lambda model: {
-                Task: mock_task_query,
-                Result: mock_result_query
-            }.get(model, Mock())
-            mock_db.commit.side_effect = Exception("Commit failed")
-            mock_get_db.return_value = mock_db
-            
+        from app.main import app
+        from app.database import get_db, Task, Result
+        
+        # Create a mock database that works for queries but fails on commit
+        mock_db = Mock()
+        
+        # Create mock queries that work for count but fail on commit
+        mock_task_query = Mock()
+        mock_task_query.count.return_value = 1
+        mock_task_query.delete.return_value = 1
+        mock_result_query = Mock()
+        mock_result_query.count.return_value = 1
+        mock_result_query.delete.return_value = 1
+        
+        # Set up the query side effect to return different mocks for different models
+        mock_db.query.side_effect = lambda model: {
+            Task: mock_task_query,
+            Result: mock_result_query
+        }.get(model, Mock())
+        
+        # Make commit fail
+        mock_db.commit.side_effect = Exception("Commit failed")
+        
+        # Override the dependency to return our mock
+        def mock_get_db():
+            yield mock_db
+        
+        app.dependency_overrides[get_db] = mock_get_db
+        
+        try:
             response = client.post("/reset?confirm=yes")
             
             assert response.status_code == 500
@@ -113,6 +138,9 @@ class TestResetEndpoint:
             
             # Verify rollback was called
             mock_db.rollback.assert_called_once()
+        finally:
+            # Restore the original dependency override
+            app.dependency_overrides.clear()
     
     def test_reset_openapi_validation(self, client, validator):
         """Test reset endpoint against OpenAPI specification."""

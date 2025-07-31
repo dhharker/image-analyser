@@ -265,12 +265,18 @@ class TestTaskQueue:
         """Test updating ready task queues."""
         # Mock pending task
         mock_task = Mock()
+        mock_task.id = 1
         mock_task.image_id = "image1"
         mock_task.analysis_name = "colors"
         mock_task.resource_type = ResourceType.CPU
+        mock_task.status = TaskStatus.PENDING
         
-        # Mock database query
+        # Mock database queries
         self.mock_db.query.return_value.filter.return_value.all.return_value = [mock_task]
+        
+        # Mock the bulk update operation
+        mock_update_query = Mock()
+        self.mock_db.query.return_value.filter.return_value.update.return_value = 1
         
         # Mock dependency manager
         self.dependency_manager.is_task_ready.return_value = True
@@ -280,7 +286,8 @@ class TestTaskQueue:
         
         # Verify task was added to ready queue
         assert len(self.task_queue.ready_tasks[ResourceType.CPU]) == 1
-        assert mock_task.status == TaskStatus.READY
+        # Verify the update was called (the mock task status won't change, but the DB update should be called)
+        self.mock_db.query.return_value.filter.return_value.update.assert_called_once()
     
     def test_get_next_task(self):
         """Test getting next task from queue."""
