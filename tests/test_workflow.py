@@ -88,11 +88,11 @@ class TestWorkflowConfig:
         config = WorkflowConfig()
         
         # Test dot notation access
-        assert config.get("workflow.max_cpu_workers") == 4
+        assert config.get("workflow.max_cpu_workers") == 8
         assert config.get("nonexistent.key", "default") == "default"
         
         # Test workflow-specific getters
-        assert config.get_workflow_setting("max_cpu_workers") == 4
+        assert config.get_workflow_setting("max_cpu_workers") == 8
         assert config.get_workflow_setting("nonexistent", 10) == 10
         
         # Test resource-specific getters
