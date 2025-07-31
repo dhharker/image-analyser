@@ -25,40 +25,58 @@ class TaskQueue:
         images = db.query(Image).all()
         analyses = db.query(Analysis).filter(Analysis.enabled == True).all()
         
+        logger.info(f"Found {len(images)} images and {len(analyses)} analyses")
+        
         tasks_created = 0
+        tasks_skipped = 0
         
         for image in images:
             for analysis in analyses:
-                # Check if result already exists
-                from app.database import Result
-                existing_result = db.query(Result).filter(
-                    Result.image_id == image.id,
-                    Result.analysis_name == analysis.name
-                ).first()
-                
-                if not existing_result:
-                    # Check if task already exists for this image+analysis combination
-                    existing_task = db.query(Task).filter(
-                        Task.image_id == image.id,
-                        Task.analysis_name == analysis.name
+                try:
+                    # Check if result already exists
+                    from app.database import Result
+                    existing_result = db.query(Result).filter(
+                        Result.image_id == image.id,
+                        Result.analysis_name == analysis.name
                     ).first()
                     
-                    if not existing_task:
-                        # Create new task
-                        task = Task(
-                            image_id=image.id,
-                            analysis_name=analysis.name,
-                            status=TaskStatus.PENDING,
-                            resource_type=self._determine_resource_type(analysis.name),
-                            priority=self._calculate_priority(analysis.name)
-                        )
-                        db.add(task)
-                        tasks_created += 1
+                    if not existing_result:
+                        # Check if task already exists for this image+analysis combination
+                        existing_task = db.query(Task).filter(
+                            Task.image_id == image.id,
+                            Task.analysis_name == analysis.name
+                        ).first()
+                        
+                        if not existing_task:
+                            # Create new task
+                            task = Task(
+                                image_id=image.id,
+                                analysis_name=analysis.name,
+                                status=TaskStatus.PENDING,
+                                resource_type=self._determine_resource_type(analysis.name),
+                                priority=self._calculate_priority(analysis.name)
+                            )
+                            db.add(task)
+                            tasks_created += 1
+                        else:
+                            tasks_skipped += 1
+                            logger.debug(f"Task already exists for image {image.id} and analysis {analysis.name}")
                     else:
-                        logger.debug(f"Task already exists for image {image.id} and analysis {analysis.name}")
+                        tasks_skipped += 1
+                        logger.debug(f"Result already exists for image {image.id} and analysis {analysis.name}")
+                        
+                except Exception as e:
+                    logger.error(f"Error creating task for image {image.id} and analysis {analysis.name}: {e}")
+                    continue
         
-        db.commit()
-        logger.info(f"Created {tasks_created} new tasks")
+        try:
+            db.commit()
+            logger.info(f"Created {tasks_created} new tasks, skipped {tasks_skipped} existing tasks/results")
+        except Exception as e:
+            logger.error(f"Error committing tasks: {e}")
+            db.rollback()
+            raise
+        
         return tasks_created
     
     def _determine_resource_type(self, analysis_name: str) -> ResourceType:

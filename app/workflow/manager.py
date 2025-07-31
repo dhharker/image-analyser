@@ -264,11 +264,36 @@ class WorkflowManager:
         """Manually trigger task generation for all images."""
         db = next(get_db())
         try:
+            # Log current state before regeneration
+            from app.database import Image, Analysis, Task, Result
+            image_count = db.query(Image).count()
+            analysis_count = db.query(Analysis).filter(Analysis.enabled == True).count()
+            task_count_before = db.query(Task).count()
+            result_count_before = db.query(Result).count()
+            
+            logger.info(f"Regenerating tasks: {image_count} images, {analysis_count} analyses")
+            logger.info(f"Current state: {task_count_before} tasks, {result_count_before} results")
+            
+            # Generate missing tasks
             tasks_created = self.task_queue.generate_missing_tasks(db)
+            
+            # Log final state
+            task_count_after = db.query(Task).count()
+            logger.info(f"Task regeneration complete: {tasks_created} tasks created, {task_count_after} total tasks")
+            
+            # Verify we have the expected number of tasks
+            expected_tasks = image_count * analysis_count
+            if task_count_after != expected_tasks:
+                logger.warning(f"Task count mismatch: expected {expected_tasks}, got {task_count_after}")
+            
             return {
                 "status": "success",
                 "message": f"Generated {tasks_created} new tasks",
-                "tasks_created": tasks_created
+                "tasks_created": tasks_created,
+                "total_tasks": task_count_after,
+                "expected_tasks": expected_tasks,
+                "image_count": image_count,
+                "analysis_count": analysis_count
             }
         finally:
             db.close() 
