@@ -154,7 +154,6 @@
                           "uploaded_at": { "type": "string", "format": "date-time", "description": "Upload timestamp (only when include_results=false)" },
                           "results": {
                             "type": "object",
-                            "description": "Completed analysis results (only when include_results=true)",
                             "additionalProperties": {
                               "type": "object",
                               "properties": {

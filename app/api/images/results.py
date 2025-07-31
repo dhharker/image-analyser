@@ -1,6 +1,6 @@
 from fastapi import HTTPException, Depends, APIRouter
 from sqlalchemy.orm import Session
-from app.database import get_db, Image, Result
+from app.database import get_db, Image, Result, Task
 import re
 
 router = APIRouter()
