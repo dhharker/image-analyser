@@ -54,20 +54,15 @@ async def reset_analysis_data(confirm: str, request: Request, db: Session = Depe
             logger.info(f"Workflow manager available: {workflow_manager is not None}")
             if workflow_manager:
                 logger.info(f"Workflow manager running: {workflow_manager.running}")
+                logger.info(f"Workflow manager type: {type(workflow_manager)}")
             if workflow_manager and workflow_manager.running:
                 # Add a small delay to ensure database transaction is fully committed
                 import time
                 time.sleep(0.1)
                 
-                # Wait for workflow manager to be fully ready (max 5 seconds)
-                max_wait = 5
-                wait_time = 0
-                while not workflow_manager.running and wait_time < max_wait:
-                    time.sleep(0.5)
-                    wait_time += 0.5
-                
-                if workflow_manager.running:
-                    # Manually trigger task generation for all images
+                # Manually trigger task generation for all images
+                logger.info("Calling workflow_manager.regenerate_tasks()...")
+                try:
                     regeneration_result = workflow_manager.regenerate_tasks()
                     logger.info(f"Task regeneration result: {regeneration_result}")
                     
@@ -77,6 +72,7 @@ async def reset_analysis_data(confirm: str, request: Request, db: Session = Depe
                         logger.warning("Mock object detected in regeneration result, using fallback")
                         raise Exception("Mock object in regeneration result")
                     
+                    logger.info("Returning success response with regeneration result")
                     return {
                         "status": "success",
                         "message": "Analysis data reset successfully",
@@ -85,8 +81,9 @@ async def reset_analysis_data(confirm: str, request: Request, db: Session = Depe
                         "regeneration": regeneration_result,
                         "note": "New tasks have been generated for all images"
                     }
-                else:
-                    logger.warning("Workflow manager not ready after waiting")
+                except Exception as e:
+                    logger.error(f"Error calling regenerate_tasks: {e}")
+                    raise
             else:
                 logger.warning("Workflow manager not available or not running")
         except Exception as e:
