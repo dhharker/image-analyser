@@ -4,6 +4,7 @@ from PIL import Image
 import numpy as np
 from collections import defaultdict
 import webcolors
+import colorsys
 
 # Analysis metadata
 name = "color_names"
@@ -62,6 +63,7 @@ TARGET_COLORS = {
     "pink": "#ff0080", 
     "orange": "#ff8000",
     "yellow": "#ffff00",
+    "green": "#00ff00",
     "blue": "#0000ff",
     "purple": "#8000ff",
     "brown": "#8b4513",
@@ -83,6 +85,33 @@ WEBCOLORS_TO_TARGET = {
     "salmon": "red",
     "darksalmon": "red",
     "lightsalmon": "red",
+    "orangered": "red",
+    "tomato": "red",
+    "coral": "red",
+    "lightcoral": "red",
+    "mistyrose": "red",
+    "seashell": "red",
+    "lavenderblush": "red",
+    "palevioletred": "red",
+    "hotpink": "red",
+    "deeppink": "red",
+    "mediumvioletred": "red",
+    "maroon": "red",
+    "brown": "red",
+    "saddlebrown": "red",
+    "sienna": "red",
+    "chocolate": "red",
+    "darkgoldenrod": "red",
+    "peru": "red",
+    "rosybrown": "red",
+    "goldenrod": "red",
+    "darkgoldenrod": "red",
+    "burlywood": "red",
+    "wheat": "red",
+    "navajowhite": "red",
+    "bisque": "red",
+    "blanchedalmond": "red",
+    "cornsilk": "red",
     
     # Pinks
     "pink": "pink",
@@ -109,6 +138,53 @@ WEBCOLORS_TO_TARGET = {
     "palegoldenrod": "yellow",
     "khaki": "yellow",
     "darkkhaki": "yellow",
+    "goldenrod": "yellow",
+    "darkgoldenrod": "yellow",
+    "orange": "yellow",
+    "darkorange": "yellow",
+    "wheat": "yellow",
+    "navajowhite": "yellow",
+    "bisque": "yellow",
+    "blanchedalmond": "yellow",
+    "cornsilk": "yellow",
+    "oldlace": "yellow",
+    "floralwhite": "yellow",
+    "seashell": "yellow",
+    "ivory": "yellow",
+    "honeydew": "yellow",
+    "mintcream": "yellow",
+    "azure": "yellow",
+    "aliceblue": "yellow",
+    "ghostwhite": "yellow",
+    "snow": "yellow",
+    "whitesmoke": "yellow",
+    
+    # Greens
+    "green": "green",
+    "lime": "green",
+    "limegreen": "green",
+    "forestgreen": "green",
+    "greenyellow": "green",
+    "darkgreen": "green",
+    "darkolivegreen": "green",
+    "darkseagreen": "green",
+    "lightgreen": "green",
+    "palegreen": "green",
+    "mediumspringgreen": "green",
+    "springgreen": "green",
+    "seagreen": "green",
+    "mediumseagreen": "green",
+    "mediumaquamarine": "green",
+    "aquamarine": "green",
+    "lightseagreen": "green",
+    "mediumturquoise": "green",
+    "turquoise": "green",
+    "darkturquoise": "green",
+    "teal": "green",
+    "darkcyan": "green",
+    "lightcyan": "green",
+    "cyan": "green",
+    "paleturquoise": "green",
     
     # Blues
     "blue": "blue",
@@ -125,18 +201,6 @@ WEBCOLORS_TO_TARGET = {
     "lightsteelblue": "blue",
     "powderblue": "blue",
     "lightblue": "blue",
-    "paleturquoise": "blue",
-    "aquamarine": "blue",
-    "mediumturquoise": "blue",
-    "turquoise": "blue",
-    "darkturquoise": "blue",
-    "lightseagreen": "blue",
-    "mediumaquamarine": "blue",
-    "cadetblue": "blue",
-    "darkcyan": "blue",
-    "teal": "blue",
-    "lightcyan": "blue",
-    "cyan": "blue",
     
     # Purples
     "purple": "purple",
@@ -256,9 +320,32 @@ def hex_to_rgb(hex_color: str) -> Tuple[int, int, int]:
     hex_color = hex_color.lstrip('#')
     return tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
 
+def rgb_to_hsv(rgb: Tuple[int, int, int]) -> Tuple[float, float, float]:
+    """Convert RGB to HSV."""
+    r, g, b = [x/255.0 for x in rgb]
+    return colorsys.rgb_to_hsv(r, g, b)
+
 def color_distance(color1: Tuple[int, int, int], color2: Tuple[int, int, int]) -> float:
-    """Calculate Euclidean distance between two RGB colors."""
-    return sum((a - b) ** 2 for a, b in zip(color1, color2)) ** 0.5
+    """Calculate perceptual distance between two RGB colors using HSV."""
+    hsv1 = rgb_to_hsv(color1)
+    hsv2 = rgb_to_hsv(color2)
+    
+    # Calculate distance in HSV space (more perceptually accurate)
+    h_diff = min(abs(hsv1[0] - hsv2[0]), 1.0 - abs(hsv1[0] - hsv2[0])) * 2  # Handle hue wrap-around
+    s_diff = abs(hsv1[1] - hsv2[1])
+    v_diff = abs(hsv1[2] - hsv2[2])
+    
+    # Special case: if input color has high saturation (>0.5), heavily weight hue
+    # This prevents reds from being classified as white
+    if hsv1[1] > 0.5:
+        return (h_diff * 0.9 + s_diff * 0.08 + v_diff * 0.02)
+    else:
+        # For colors with low saturation, weight value more heavily
+        saturation_factor = hsv1[1]
+        hue_weight = 0.7 + (saturation_factor * 0.3)
+        value_weight = 0.1 + ((1 - saturation_factor) * 0.4)
+        saturation_weight = 1.0 - hue_weight - value_weight
+        return (h_diff * hue_weight + s_diff * saturation_weight + v_diff * value_weight)
 
 def hex_to_color_name(hex_color: str) -> str:
     """
