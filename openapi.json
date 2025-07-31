@@ -83,7 +83,7 @@
       },
       "get": {
         "summary": "List images",
-        "description": "Returns a paginated list of uploaded images.",
+        "description": "Returns a paginated list of uploaded images with comprehensive information including metadata and analysis results.",
         "parameters": [
           {
             "name": "page",
@@ -118,16 +118,6 @@
               "enum": ["asc", "desc"],
               "default": "desc"
             }
-          },
-          {
-            "name": "include_results",
-            "in": "query",
-            "description": "When true, returns only image IDs and completed analysis results (or error messages for failed analyses). When false, returns full image metadata.",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": false
-            }
           }
         ],
         "responses": {
@@ -148,10 +138,10 @@
                         "type": "object",
                         "properties": {
                           "image_id": { "type": "string", "description": "SHA256 hash identifier for the image" },
-                          "original_filename": { "type": "string", "description": "Original filename (only when include_results=false)" },
-                          "content_type": { "type": "string", "description": "MIME type (only when include_results=false)" },
-                          "size_bytes": { "type": "integer", "description": "File size in bytes (only when include_results=false)" },
-                          "uploaded_at": { "type": "string", "format": "date-time", "description": "Upload timestamp (only when include_results=false)" },
+                          "original_filename": { "type": "string", "description": "Original filename as uploaded" },
+                          "content_type": { "type": "string", "description": "MIME type of the image" },
+                          "size_bytes": { "type": "integer", "description": "File size in bytes" },
+                          "uploaded_at": { "type": "string", "format": "date-time", "description": "Upload timestamp" },
                           "results": {
                             "type": "object",
                             "additionalProperties": {
@@ -166,7 +156,7 @@
                             "description": "Analysis results keyed by analysis name. Only includes analyses that have completed or failed."
                           }
                         },
-                        "required": ["image_id"]
+                        "required": ["image_id", "original_filename", "content_type", "size_bytes", "uploaded_at", "results"]
                       }
                     }
                   },

@@ -14,11 +14,11 @@ async def list_images(
     page: int = Query(1, ge=1, description="Page number (1-based)"),
     page_size: int = Query(20, ge=1, le=100, description="Number of items per page"),
     sort: SortOrder = Query(SortOrder.DESC, description="Sort order for images by upload time"),
-    include_results: bool = Query(False, description="When true, returns only image IDs and completed analysis results"),
     db: Session = Depends(get_db)
 ):
     """
     List images with pagination and sorting.
+    Returns comprehensive image information including metadata and analysis results.
     """
     total = db.query(Image).count()
     
@@ -39,47 +39,38 @@ async def list_images(
         .all()
     )
     
-    if include_results:
-        # Return image IDs with completed analysis results
-        image_data = []
-        for img in images:
-            # Get completed or failed results for this image
-            results = (
-                db.query(Result)
-                .filter(Result.image_id == img.id)
-                .filter(Result.completed_successfully.in_([True, False]))
-                .all()
-            )
-            
-            result_data = {}
-            for result in results:
-                result_item = {
-                    "status": "completed" if result.completed_successfully else "failed"
-                }
-                
-                if result.completed_successfully:
-                    result_item["result"] = result.document
-                else:
-                    result_item["error"] = result.error
-                
-                result_data[result.analysis_name] = result_item
-            
-            image_data.append({
-                "image_id": img.id,
-                "results": result_data
-            })
-    else:
-        # Return full image metadata
-        image_data = [
-            {
-                "image_id": img.id,
-                "original_filename": img.original_filename,
-                "content_type": img.content_type,
-                "size_bytes": img.size_bytes,
-                "uploaded_at": img.uploaded_at.isoformat(),
+    # Build comprehensive image data with both metadata and results
+    image_data = []
+    for img in images:
+        # Get completed or failed results for this image
+        results = (
+            db.query(Result)
+            .filter(Result.image_id == img.id)
+            .filter(Result.completed_successfully.in_([True, False]))
+            .all()
+        )
+        
+        result_data = {}
+        for result in results:
+            result_item = {
+                "status": "completed" if result.completed_successfully else "failed"
             }
-            for img in images
-        ]
+            
+            if result.completed_successfully:
+                result_item["result"] = result.document
+            else:
+                result_item["error"] = result.error
+            
+            result_data[result.analysis_name] = result_item
+        
+        image_data.append({
+            "image_id": img.id,
+            "original_filename": img.original_filename,
+            "content_type": img.content_type,
+            "size_bytes": img.size_bytes,
+            "uploaded_at": img.uploaded_at.isoformat(),
+            "results": result_data
+        })
     
     return {
         "page": page,
