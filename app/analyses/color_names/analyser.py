@@ -296,18 +296,25 @@ def hex_to_color_name(hex_color: str) -> str:
     
     return closest_color
 
-def analyse_image_color_names(image_path: str, colors_result: List[List[Union[str, float]]]) -> Union[List[List[Union[str, float]]], dict]:
+def analyse_image(inputs: dict) -> Union[List[List[Union[str, float]]], dict]:
     """
     Convert hex colors to English color names and aggregate similar colors.
     
     Args:
-        image_path: Path to the image file (not used but required for interface)
-        colors_result: Output from colors analysis - list of [hex_color, proportion] pairs
+        inputs: Dictionary containing 'image_path' and 'colors' keys
         
     Returns:
         List of [color_name, aggregated_proportion] pairs, sorted by proportion descending
     """
     try:
+        image_path = inputs.get("image_path")
+        colors_result = inputs.get("colors")
+        
+        if not image_path:
+            raise ValueError("image_path is required")
+        if not colors_result:
+            raise ValueError("colors dependency result is required")
+        
         # Aggregate colors by their English names
         color_aggregates = defaultdict(float)
         
@@ -322,19 +329,4 @@ def analyse_image_color_names(image_path: str, colors_result: List[List[Union[st
         return result
         
     except Exception as e:
-        return {"error": str(e)}
-
-def analyse_image(inputs: dict) -> dict:
-    """
-    Generic analysis function that can handle dependency inputs.
-    """
-    image_path = inputs.get("image_path")
-    colors_result = inputs.get("colors")
-    
-    if not image_path:
-        raise ValueError("image_path is required")
-    if not colors_result:
-        raise ValueError("colors dependency result is required")
-    
-    # Call the specific analysis function
-    return analyse_image_color_names(image_path, colors_result) 
+        return {"error": str(e)} 

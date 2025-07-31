@@ -42,12 +42,22 @@ output_schema = {
 dependencies = []
 
 
-def analyse_image_colors(image_path: str) -> Union[List[Tuple[str, float]], dict]:
+def analyse_image(inputs: dict) -> Union[List[Tuple[str, float]], dict]:
     """
     Analyse the dominant colours in an image and return a list of (hex, proportion) tuples.
     Returns a dict with 'error' key if something goes wrong.
+    
+    Args:
+        inputs: Dictionary containing 'image_path' key
+        
+    Returns:
+        List of [hex_color, proportion] pairs or dict with error
     """
     try:
+        image_path = inputs.get("image_path")
+        if not image_path:
+            raise ValueError("image_path is required")
+            
         image = Image.open(image_path).convert('RGB')
         image = image.resize((100, 100))  # Downsample for speed
         data = np.array(image).reshape(-1, 3)

@@ -52,17 +52,24 @@ output_schema = {
 # Dependencies (list of analysis names this depends on)
 dependencies = []  # or ["colors", "brightness"] if it depends on other analyses
 
-def analyse_image_your_analysis_name(image_path: str) -> dict:
+def analyse_image(inputs: dict) -> dict:
     """
     Your analysis function.
     
     Args:
-        image_path: Path to the image file
+        inputs: Dictionary containing all input parameters including:
+               - image_path: Path to the image file
+               - Any dependency results (e.g., colors, brightness)
         
     Returns:
         dict: Analysis results
     """
     try:
+        # Extract required inputs
+        image_path = inputs.get("image_path")
+        if not image_path:
+            raise ValueError("image_path is required")
+        
         # Your analysis logic here
         image = Image.open(image_path)
         
@@ -77,14 +84,14 @@ def analyse_image_your_analysis_name(image_path: str) -> dict:
         return {"error": str(e)}
 ```
 
-## Function Naming
+## Function Interface
 
-The system supports multiple function naming patterns:
+All analysis modules must implement a single `analyse_image` function that:
 
-- `analyse_image_{analysis_name}` (recommended) - e.g., `analyse_image_colors`
-- `analyse_image` - Generic function that takes full inputs dict
-- `analyze_image` - Alternative spelling
-- `process_image` - Generic processing function
+- **Takes a dictionary** containing all inputs (image_path + dependency results)
+- **Returns analysis results** or a dict with "error" key if something goes wrong
+- **Handles input validation** internally
+- **Provides proper error handling**
 
 ## Metadata Fields
 
@@ -106,11 +113,11 @@ If your analysis depends on other analyses, add them to the `dependencies` list:
 dependencies = ["colors", "brightness"]
 ```
 
-The system will ensure that dependent analyses are completed before running your analysis.
+The system will ensure that dependent analyses are completed before running your analysis. Dependency results will be available in the `inputs` dictionary.
 
 ## Example
 
-See `app/analyses/colors/analyser.py` and `app/analyses/brightness/analyser.py` for complete examples.
+See `app/analyses/colors/analyser.py`, `app/analyses/brightness/analyser.py`, and `app/analyses/color_names/analyser.py` for complete examples.
 
 ## API Endpoints
 

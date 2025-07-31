@@ -47,12 +47,22 @@ output_schema = {
 dependencies = ["colors"]
 
 
-def analyse_image_brightness(image_path: str) -> dict:
+def analyse_image(inputs: dict) -> dict:
     """
     Analyse the brightness levels in an image.
     Returns a dict with brightness analysis results.
+    
+    Args:
+        inputs: Dictionary containing 'image_path' key
+        
+    Returns:
+        Dict with brightness analysis results or error
     """
     try:
+        image_path = inputs.get("image_path")
+        if not image_path:
+            raise ValueError("image_path is required")
+            
         # Open and convert to grayscale
         image = Image.open(image_path).convert('L')
         
@@ -81,15 +91,4 @@ def analyse_image_brightness(image_path: str) -> dict:
         }
         
     except Exception as e:
-        return {"error": str(e)}
-
-def analyse_image(inputs: dict) -> dict:
-    """
-    Generic analysis function that can handle dependency inputs.
-    """
-    image_path = inputs.get("image_path")
-    if not image_path:
-        raise ValueError("image_path is required")
-    
-    # Call the specific analysis function
-    return analyse_image_brightness(image_path) 
+        return {"error": str(e)} 
