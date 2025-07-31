@@ -67,7 +67,6 @@ TARGET_COLORS = {
     "blue": "#0000ff",
     "purple": "#8000ff",
     "brown": "#8b4513",
-    "tan": "#d2b48c",
     "black": "#000000",
     "white": "#ffffff",
     "grey": "#808080"
