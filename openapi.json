@@ -335,7 +335,7 @@
     "/images/{image_id}/results": {
       "get": {
         "summary": "Get analysis results for an image",
-        "description": "Returns all analysis results for the specified image. Each analysis type has its own result schema. Available schemas: colors (/analyses/colors/schema.json), brightness (/analyses/brightness/schema.json), color_names (/analyses/color_names/schema.json).",
+        "description": "Returns all analysis results for the specified image. Each analysis type has its own result schema. Available schema: color_brightness (/analyses/color_brightness/schema.json).",
         "parameters": [
           {
             "name": "image_id",
@@ -362,28 +362,6 @@
                       "items": {
                         "type": "object",
                         "oneOf": [
-                          {
-                            "type": "object",
-                            "properties": {
-                              "analysis_name": { "type": "string", "description": "Name of the analysis" },
-                              "status": { "type": "string", "enum": ["completed"], "description": "Status of the analysis" },
-                              "started_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis started" },
-                              "completed_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis completed" },
-                              "result": { "$ref": "#/components/schemas/ColorBrightnessAnalysisResult" }
-                            },
-                            "required": ["analysis_name", "status", "result"]
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "analysis_name": { "type": "string", "description": "Name of the analysis" },
-                              "status": { "type": "string", "enum": ["completed"], "description": "Status of the analysis" },
-                              "started_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis started" },
-                              "completed_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis completed" },
-                              "result": { "$ref": "#/components/schemas/ColorBrightnessAnalysisResult" }
-                            },
-                            "required": ["analysis_name", "status", "result"]
-                          },
                           {
                             "type": "object",
                             "properties": {
@@ -554,7 +532,7 @@
             "name": "analysis_name",
             "in": "path",
             "required": true,
-            "description": "Name of the analysis (e.g., 'colors', 'brightness', 'color_names')",
+            "description": "Name of the analysis (e.g., 'color_brightness')",
             "schema": {
               "type": "string",
               "pattern": "^[a-zA-Z0-9_-]+$"
@@ -716,56 +694,6 @@
           }
         },
         "required": ["detail"]
-      },
-      "ColorsAnalysisResult": {
-        "type": "array",
-        "items": {
-          "type": "array",
-          "items": {
-            "oneOf": [
-              { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
-              { "type": "number", "minimum": 0, "maximum": 1 }
-            ]
-          },
-          "minItems": 2,
-          "maxItems": 2
-        },
-        "description": "List of dominant colors with their proportions"
-      },
-      "BrightnessAnalysisResult": {
-        "type": "object",
-        "properties": {
-          "average_brightness": {
-            "type": "number",
-            "description": "Average brightness value (0-255)"
-          },
-          "brightness_histogram": {
-            "type": "array",
-            "items": {"type": "number"},
-            "description": "Histogram of brightness values"
-          },
-          "brightness_level": {
-            "type": "string",
-            "enum": ["dark", "medium", "bright"],
-            "description": "Categorical brightness level"
-          }
-        },
-        "required": ["average_brightness", "brightness_histogram", "brightness_level"]
-      },
-      "ColorNamesAnalysisResult": {
-        "type": "array",
-        "items": {
-          "type": "array",
-          "items": {
-            "oneOf": [
-              {"type": "string", "description": "English color name"},
-              {"type": "number", "description": "Aggregated proportion of this color in the image"}
-            ]
-          },
-          "minItems": 2,
-          "maxItems": 2
-        },
-        "description": "List of dominant colors with their proportions, converted to English color names"
       },
       "ColorBrightnessAnalysisResult": {
         "type": "object",
