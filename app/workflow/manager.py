@@ -1,15 +1,78 @@
+import logging
 import multiprocessing as mp
 import time
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, List
 from sqlalchemy.orm import Session
-from app.database import get_db, Worker, WorkerStatus, WorkerType
+
 from app.workflow.config import WorkflowConfig
 from app.workflow.dependency_manager import DependencyManager
 from app.workflow.task_queue import TaskQueue
 from app.workflow.analysis_executor import AnalysisExecutor
-import logging
+from app.database import get_db, Worker, WorkerType, WorkerStatus
 
 logger = logging.getLogger(__name__)
+
+
+def _process_task_in_worker(task_data: Dict, worker_id: str, db: Session, result_queue: mp.Queue, analysis_executor):
+    """Process a single task in the worker process."""
+    import logging
+    logger = logging.getLogger(f"worker-{worker_id}")
+    
+    task_id = task_data['task_id']
+    image_id = task_data['image_id']
+    analysis_name = task_data['analysis_name']
+    
+    logger.info(f"Worker {worker_id} processing task {task_id}: {analysis_name}")
+    
+    try:
+        # Mark task as running
+        from app.database import Task, TaskStatus
+        task = db.query(Task).filter(Task.id == task_id).first()
+        if not task:
+            logger.error(f"Task {task_id} not found")
+            return
+        
+        task.status = TaskStatus.RUNNING
+        task.worker_id = worker_id
+        from datetime import datetime, timezone
+        task.started_at = datetime.now(timezone.utc)
+        db.commit()
+        
+        # Execute the analysis
+        result = analysis_executor.execute_task(task, db)
+        
+        # Mark task as completed
+        task.status = TaskStatus.COMPLETED
+        task.completed_at = datetime.now(timezone.utc)
+        db.commit()
+        
+        # Send result back to main process
+        result_queue.put({
+            'task_id': task_id,
+            'worker_id': worker_id,
+            'result': result,
+            'status': 'completed'
+        })
+        
+        logger.info(f"Worker {worker_id} completed task {task_id}")
+        
+    except Exception as e:
+        logger.error(f"Worker {worker_id} failed task {task_id}: {str(e)}")
+        
+        # Mark task as failed
+        task.status = TaskStatus.FAILED
+        task.completed_at = datetime.now(timezone.utc)
+        task.error_message = str(e)
+        db.commit()
+        
+        # Send error result back to main process
+        result_queue.put({
+            'task_id': task_id,
+            'worker_id': worker_id,
+            'error': str(e),
+            'status': 'failed'
+        })
+
 
 class WorkflowManager:
     """Main workflow manager using multiprocessing for better isolation."""
@@ -213,67 +276,6 @@ class WorkflowManager:
         finally:
             db.close()
             logger.info(f"Worker {worker_id} stopped")
-
-
-def _process_task_in_worker(task_data: Dict, worker_id: str, db: Session, result_queue: mp.Queue, analysis_executor):
-    """Process a single task in the worker process."""
-    import logging
-    logger = logging.getLogger(f"worker-{worker_id}")
-    
-    task_id = task_data['task_id']
-    image_id = task_data['image_id']
-    analysis_name = task_data['analysis_name']
-    
-    logger.info(f"Worker {worker_id} processing task {task_id}: {analysis_name}")
-    
-    try:
-        # Mark task as running
-        from app.database import Task, TaskStatus
-        task = db.query(Task).filter(Task.id == task_id).first()
-        if not task:
-            logger.error(f"Task {task_id} not found")
-            return
-        
-        task.status = TaskStatus.RUNNING
-        task.worker_id = worker_id
-        from datetime import datetime, timezone
-        task.started_at = datetime.now(timezone.utc)
-        db.commit()
-        
-        # Execute the analysis
-        result = analysis_executor.execute_task(task, db)
-        
-        # Mark task as completed
-        task.status = TaskStatus.COMPLETED
-        task.completed_at = datetime.now(timezone.utc)
-        db.commit()
-        
-        # Send result back to main process
-        result_queue.put({
-            'task_id': task_id,
-            'worker_id': worker_id,
-            'result': result,
-            'status': 'completed'
-        })
-        
-        logger.info(f"Worker {worker_id} completed task {task_id}")
-        
-    except Exception as e:
-        logger.error(f"Worker {worker_id} failed task {task_id}: {str(e)}")
-        
-        # Mark task as failed
-        task.status = TaskStatus.FAILED
-        task.completed_at = datetime.now(timezone.utc)
-        task.error_message = str(e)
-        db.commit()
-        
-        # Send error result back to main process
-        result_queue.put({
-            'task_id': task_id,
-            'worker_id': worker_id,
-            'error': str(e),
-            'status': 'failed'
-        })
     
     def _monitor_loop(self):
         """Monitor loop that runs in a separate process."""
