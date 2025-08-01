@@ -1,4 +1,4 @@
-from fastapi import File, UploadFile, HTTPException, Depends
+from fastapi import File, UploadFile, HTTPException, Depends, Request
 from sqlalchemy.orm import Session
 from app.database import get_db, Image
 import hashlib
@@ -26,8 +26,9 @@ SUPPORTED_FORMATS = {
     "image/webp": ".webp"
 }
 
-@router.post("/")
+@router.post("")
 async def upload_image(
+    request: Request,
     file: UploadFile = File(...),
     db: Session = Depends(get_db)
 ):

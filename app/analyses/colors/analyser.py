@@ -63,7 +63,7 @@ def analyse_image(inputs: dict) -> Union[List[Tuple[str, float]], dict]:
         data = np.array(image).reshape(-1, 3)
         # K-means clustering (very basic, k=5)
         from sklearn.cluster import KMeans
-        k = 5
+        k = 3
         kmeans = KMeans(n_clusters=k, n_init=3, random_state=42)
         labels = kmeans.fit_predict(data)
         counts = np.bincount(labels)

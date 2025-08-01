@@ -9,7 +9,7 @@ class SortOrder(str, Enum):
     ASC = "asc"
     DESC = "desc"
 
-@router.get("/")
+@router.get("")
 async def list_images(
     page: int = Query(1, ge=1, description="Page number (1-based)"),
     page_size: int = Query(20, ge=1, le=100, description="Number of items per page"),
