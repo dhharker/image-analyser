@@ -118,31 +118,43 @@ class WorkflowManager:
     
     def _start_worker_processes(self):
         """Start worker processes using multiprocessing."""
+        logger.info(f"Starting {self.config.max_cpu_workers} CPU workers and {self.config.max_gpu_workers} GPU workers")
+        
         # Start CPU worker processes
         for i in range(self.config.max_cpu_workers):
             worker_id = f"cpu-worker-{i}"
-            process = mp.Process(
-                target=self._worker_process,
-                args=(worker_id, WorkerType.CPU, self.task_queue_mp, self.result_queue_mp, self.config),
-                name=worker_id
-            )
-            process.start()
-            self.worker_processes.append(process)
-            logger.info(f"Started {worker_id} process (PID: {process.pid})")
+            try:
+                process = mp.Process(
+                    target=self._worker_process,
+                    args=(worker_id, WorkerType.CPU, self.task_queue_mp, self.result_queue_mp),
+                    name=worker_id
+                )
+                process.start()
+                self.worker_processes.append(process)
+                logger.info(f"Started {worker_id} process (PID: {process.pid})")
+            except Exception as e:
+                logger.error(f"Failed to start {worker_id}: {str(e)}")
         
         # Start GPU worker processes
         for i in range(self.config.max_gpu_workers):
             worker_id = f"gpu-worker-{i}"
-            process = mp.Process(
-                target=self._worker_process,
-                args=(worker_id, WorkerType.GPU, self.task_queue_mp, self.result_queue_mp, self.config),
-                name=worker_id
-            )
-            process.start()
-            self.worker_processes.append(process)
-            logger.info(f"Started {worker_id} process (PID: {process.pid})")
+            try:
+                process = mp.Process(
+                    target=self._worker_process,
+                    args=(worker_id, WorkerType.GPU, self.task_queue_mp, self.result_queue_mp),
+                    name=worker_id
+                )
+                process.start()
+                self.worker_processes.append(process)
+                logger.info(f"Started {worker_id} process (PID: {process.pid})")
+            except Exception as e:
+                logger.error(f"Failed to start {worker_id}: {str(e)}")
         
         logger.info(f"Started {len(self.worker_processes)} worker processes")
+        
+        # Check if all processes are alive
+        alive_count = len([p for p in self.worker_processes if p.is_alive()])
+        logger.info(f"Worker processes alive: {alive_count}/{len(self.worker_processes)}")
     
     def _stop_worker_processes(self):
         """Stop all worker processes."""
@@ -158,7 +170,7 @@ class WorkflowManager:
         self.worker_processes.clear()
     
     def _worker_process(self, worker_id: str, worker_type: WorkerType, task_queue: mp.Queue, 
-                       result_queue: mp.Queue, config):
+                       result_queue: mp.Queue):
         """Worker process function that runs in separate processes."""
         import logging
         logging.basicConfig(level=logging.INFO)
@@ -190,7 +202,7 @@ class WorkflowManager:
                         break
                     
                     # Process the task
-                    self._process_task(task_data, worker_id, db, result_queue, analysis_executor)
+                    _process_task_in_worker(task_data, worker_id, db, result_queue, analysis_executor)
                     
                 except Exception as e:
                     logger.error(f"Worker {worker_id} error: {str(e)}")
@@ -201,63 +213,67 @@ class WorkflowManager:
         finally:
             db.close()
             logger.info(f"Worker {worker_id} stopped")
+
+
+def _process_task_in_worker(task_data: Dict, worker_id: str, db: Session, result_queue: mp.Queue, analysis_executor):
+    """Process a single task in the worker process."""
+    import logging
+    logger = logging.getLogger(f"worker-{worker_id}")
     
-    def _process_task(self, task_data: Dict, worker_id: str, db: Session, result_queue: mp.Queue, analysis_executor):
-        """Process a single task in the worker process."""
-        task_id = task_data['task_id']
-        image_id = task_data['image_id']
-        analysis_name = task_data['analysis_name']
+    task_id = task_data['task_id']
+    image_id = task_data['image_id']
+    analysis_name = task_data['analysis_name']
+    
+    logger.info(f"Worker {worker_id} processing task {task_id}: {analysis_name}")
+    
+    try:
+        # Mark task as running
+        from app.database import Task, TaskStatus
+        task = db.query(Task).filter(Task.id == task_id).first()
+        if not task:
+            logger.error(f"Task {task_id} not found")
+            return
         
-        logger.info(f"Worker {worker_id} processing task {task_id}: {analysis_name}")
+        task.status = TaskStatus.RUNNING
+        task.worker_id = worker_id
+        from datetime import datetime, timezone
+        task.started_at = datetime.now(timezone.utc)
+        db.commit()
         
-        try:
-            # Mark task as running
-            from app.database import Task, TaskStatus
-            task = db.query(Task).filter(Task.id == task_id).first()
-            if not task:
-                logger.error(f"Task {task_id} not found")
-                return
-            
-            task.status = TaskStatus.RUNNING
-            task.worker_id = worker_id
-            from datetime import datetime, timezone
-            task.started_at = datetime.now(timezone.utc)
-            db.commit()
-            
-            # Execute the analysis
-            result = analysis_executor.execute_task(task, db)
-            
-            # Mark task as completed
-            task.status = TaskStatus.COMPLETED
-            task.completed_at = datetime.now(timezone.utc)
-            db.commit()
-            
-            # Send result back to main process
-            result_queue.put({
-                'task_id': task_id,
-                'worker_id': worker_id,
-                'result': result,
-                'status': 'completed'
-            })
-            
-            logger.info(f"Worker {worker_id} completed task {task_id}")
-            
-        except Exception as e:
-            logger.error(f"Worker {worker_id} failed task {task_id}: {str(e)}")
-            
-            # Mark task as failed
-            task.status = TaskStatus.FAILED
-            task.completed_at = datetime.now(timezone.utc)
-            task.error_message = str(e)
-            db.commit()
-            
-            # Send error result back to main process
-            result_queue.put({
-                'task_id': task_id,
-                'worker_id': worker_id,
-                'error': str(e),
-                'status': 'failed'
-            })
+        # Execute the analysis
+        result = analysis_executor.execute_task(task, db)
+        
+        # Mark task as completed
+        task.status = TaskStatus.COMPLETED
+        task.completed_at = datetime.now(timezone.utc)
+        db.commit()
+        
+        # Send result back to main process
+        result_queue.put({
+            'task_id': task_id,
+            'worker_id': worker_id,
+            'result': result,
+            'status': 'completed'
+        })
+        
+        logger.info(f"Worker {worker_id} completed task {task_id}")
+        
+    except Exception as e:
+        logger.error(f"Worker {worker_id} failed task {task_id}: {str(e)}")
+        
+        # Mark task as failed
+        task.status = TaskStatus.FAILED
+        task.completed_at = datetime.now(timezone.utc)
+        task.error_message = str(e)
+        db.commit()
+        
+        # Send error result back to main process
+        result_queue.put({
+            'task_id': task_id,
+            'worker_id': worker_id,
+            'error': str(e),
+            'status': 'failed'
+        })
     
     def _monitor_loop(self):
         """Monitor loop that runs in a separate process."""
