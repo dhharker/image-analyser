@@ -1,6 +1,5 @@
 import threading
 import time
-import uuid
 from typing import Optional, Dict
 from sqlalchemy.orm import Session
 from app.database import Worker, WorkerStatus, WorkerType, Task, TaskStatus, ResourceType, get_db, SessionLocal
@@ -25,6 +24,7 @@ class WorkerProcess:
         self.current_task: Optional[Task] = None
         self.thread: Optional[threading.Thread] = None
         self.db_session: Optional[Session] = None
+        self._task_lock = threading.Lock()
         
     def start(self):
         """Start the worker process."""
@@ -87,57 +87,49 @@ class WorkerProcess:
     
     def _execute_task(self, task: Task):
         """Execute a single task."""
-        db = self._get_db_session()
-        try:
-            # Mark task as running
-            self.current_task = task
-            self.task_queue.mark_task_running(task.id, self.worker_id, db)
-            
-            # Update worker status
-            self._update_worker_status(WorkerStatus.ACTIVE, task.id, db)
-            
-            # Execute the task
-            result = self.analysis_executor.execute_task(task, db)
-            
-            # Mark task as completed
-            self.task_queue.mark_task_completed(task.id, result, db)
-            
-            # Update worker status
-            self._update_worker_status(WorkerStatus.IDLE, None, db)
-            
-        except Exception as e:
-            logger.error(f"Task {task.id} failed: {str(e)}")
-            logger.error(e)
-            
-            # Mark task as failed
-            self.task_queue.mark_task_failed(task.id, str(e), db)
-            
-            # Update worker status
-            self._update_worker_status(WorkerStatus.IDLE, None, db)
-            
-        finally:
-            self.current_task = None
+        with self._task_lock:
+            db = self._get_db_session()
+            try:
+                # Mark task as running
+                self.current_task = task
+                self.task_queue.mark_task_running(task.id, self.worker_id, db)
+                
+                # Update worker status
+                self._update_worker_status(WorkerStatus.ACTIVE, task.id, db)
+                
+                # Execute the task
+                result = self.analysis_executor.execute_task(task, db)
+                
+                # Mark task as completed
+                self.task_queue.mark_task_completed(task.id, result, db)
+                
+                # Update worker status
+                self._update_worker_status(WorkerStatus.IDLE, None, db)
+                
+                logger.info(f"Worker {self.worker_id} completed task {task.id}")
+                
+            except Exception as e:
+                logger.error(f"Worker {self.worker_id} failed task {task.id}: {str(e)}")
+                
+                # Mark task as failed
+                self.task_queue.mark_task_failed(task.id, str(e), db)
+                
+                # Update worker status
+                self._update_worker_status(WorkerStatus.IDLE, None, db)
+                
+            finally:
+                self.current_task = None
     
     def _update_worker_status(self, status: WorkerStatus, current_task_id: Optional[int], db: Session):
         """Update worker status in database."""
         try:
             from datetime import datetime, timezone
+            
             worker = db.query(Worker).filter(Worker.id == self.worker_id).first()
             if worker:
                 worker.status = status
                 worker.last_heartbeat = datetime.now(timezone.utc)
                 worker.current_task_id = current_task_id
-                db.add(worker)
-                db.commit()
-            else:
-                # Create worker record if it doesn't exist
-                worker = Worker(
-                    id=self.worker_id,
-                    worker_type=self.worker_type,
-                    status=status,
-                    last_heartbeat=datetime.now(timezone.utc),
-                    current_task_id=current_task_id
-                )
                 db.add(worker)
                 db.commit()
         except Exception as e:
@@ -156,45 +148,50 @@ class WorkerPool:
         self.config = config
         self.workers: Dict[str, WorkerProcess] = {}
         self.running = False
+        self._pool_lock = threading.Lock()
         
     def start(self):
         """Start the worker pool."""
-        if self.running:
-            return
-        
-        self.running = True
-        
-        # Start CPU workers
-        for i in range(self.config.max_cpu_workers):
-            worker_id = f"cpu-worker-{i}-{uuid.uuid4().hex[:8]}"
-            worker = WorkerProcess(worker_id, WorkerType.CPU, self.task_queue, 
-                                self.analysis_executor, self.config)
-            worker.start()
-            self.workers[worker_id] = worker
-        
-        # Start GPU workers
-        for i in range(self.config.max_gpu_workers):
-            worker_id = f"gpu-worker-{i}-{uuid.uuid4().hex[:8]}"
-            worker = WorkerProcess(worker_id, WorkerType.GPU, self.task_queue, 
-                                self.analysis_executor, self.config)
-            worker.start()
-            self.workers[worker_id] = worker
-        
-        logger.info(f"Worker pool started: {self.config.max_cpu_workers} CPU, {self.config.max_gpu_workers} GPU workers")
+        with self._pool_lock:
+            if self.running:
+                logger.warning("Worker pool is already running")
+                return
+            
+            self.running = True
+            
+            # Start CPU workers with consistent IDs
+            for i in range(self.config.max_cpu_workers):
+                worker_id = f"cpu-worker-{i}"
+                worker = WorkerProcess(worker_id, WorkerType.CPU, self.task_queue, 
+                                    self.analysis_executor, self.config)
+                worker.start()
+                self.workers[worker_id] = worker
+            
+            # Start GPU workers with consistent IDs
+            for i in range(self.config.max_gpu_workers):
+                worker_id = f"gpu-worker-{i}"
+                worker = WorkerProcess(worker_id, WorkerType.GPU, self.task_queue, 
+                                    self.analysis_executor, self.config)
+                worker.start()
+                self.workers[worker_id] = worker
+            
+            logger.info(f"Worker pool started: {self.config.max_cpu_workers} CPU, {self.config.max_gpu_workers} GPU workers")
     
     def stop(self):
         """Stop the worker pool."""
-        if not self.running:
-            return
-        
-        self.running = False
-        
-        # Stop all workers
-        for worker in self.workers.values():
-            worker.stop()
-        
-        self.workers.clear()
-        logger.info("Worker pool stopped")
+        with self._pool_lock:
+            if not self.running:
+                logger.warning("Worker pool is not running")
+                return
+            
+            self.running = False
+            
+            # Stop all workers
+            for worker in self.workers.values():
+                worker.stop()
+            
+            self.workers.clear()
+            logger.info("Worker pool stopped")
     
     def get_worker_stats(self) -> Dict[str, any]:
         """Get statistics about workers."""
