@@ -7,7 +7,7 @@ description = "Analyse the brightness levels in an image"
 version = "1.0.0"
 author = "Image Analysis Service"
 tags = ["brightness", "image-analysis", "luminance"]
-enabled = True
+enabled = False
 
 # Input schema
 input_schema = {

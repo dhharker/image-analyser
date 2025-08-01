@@ -14,7 +14,7 @@ description = "Convert hex colors to English color words using CIELAB color spac
 version = "2.0.0"
 author = "Image Analysis Service"
 tags = ["colors", "color-names", "aggregation", "image-analysis", "cielab"]
-enabled = True
+enabled = False
 
 # Input schema - this analysis depends on colors analysis
 input_schema = {

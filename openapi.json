@@ -150,7 +150,7 @@
                                   "type": "object",
                                   "properties": {
                                     "status": { "type": "string", "enum": ["completed"], "description": "Status of the analysis" },
-                                    "result": { "$ref": "#/components/schemas/ColorsAnalysisResult" }
+                                    "result": { "$ref": "#/components/schemas/ColorBrightnessAnalysisResult" }
                                   },
                                   "required": ["status", "result"]
                                 },
@@ -158,7 +158,7 @@
                                   "type": "object",
                                   "properties": {
                                     "status": { "type": "string", "enum": ["completed"], "description": "Status of the analysis" },
-                                    "result": { "$ref": "#/components/schemas/BrightnessAnalysisResult" }
+                                    "result": { "$ref": "#/components/schemas/ColorBrightnessAnalysisResult" }
                                   },
                                   "required": ["status", "result"]
                                 },
@@ -166,7 +166,7 @@
                                   "type": "object",
                                   "properties": {
                                     "status": { "type": "string", "enum": ["completed"], "description": "Status of the analysis" },
-                                    "result": { "$ref": "#/components/schemas/ColorNamesAnalysisResult" }
+                                    "result": { "$ref": "#/components/schemas/ColorBrightnessAnalysisResult" }
                                   },
                                   "required": ["status", "result"]
                                 },
@@ -369,7 +369,7 @@
                               "status": { "type": "string", "enum": ["completed"], "description": "Status of the analysis" },
                               "started_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis started" },
                               "completed_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis completed" },
-                              "result": { "$ref": "#/components/schemas/ColorsAnalysisResult" }
+                              "result": { "$ref": "#/components/schemas/ColorBrightnessAnalysisResult" }
                             },
                             "required": ["analysis_name", "status", "result"]
                           },
@@ -380,7 +380,7 @@
                               "status": { "type": "string", "enum": ["completed"], "description": "Status of the analysis" },
                               "started_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis started" },
                               "completed_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis completed" },
-                              "result": { "$ref": "#/components/schemas/BrightnessAnalysisResult" }
+                              "result": { "$ref": "#/components/schemas/ColorBrightnessAnalysisResult" }
                             },
                             "required": ["analysis_name", "status", "result"]
                           },
@@ -391,7 +391,7 @@
                               "status": { "type": "string", "enum": ["completed"], "description": "Status of the analysis" },
                               "started_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis started" },
                               "completed_at": { "type": ["string", "null"], "format": "date-time", "description": "When the analysis completed" },
-                              "result": { "$ref": "#/components/schemas/ColorNamesAnalysisResult" }
+                              "result": { "$ref": "#/components/schemas/ColorBrightnessAnalysisResult" }
                             },
                             "required": ["analysis_name", "status", "result"]
                           },
@@ -766,6 +766,53 @@
           "maxItems": 2
         },
         "description": "List of dominant colors with their proportions, converted to English color names"
+      },
+      "ColorBrightnessAnalysisResult": {
+        "type": "object",
+        "properties": {
+          "colors": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "oneOf": [
+                  { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                  { "type": "number", "minimum": 0, "maximum": 1 }
+                ]
+              }
+            },
+            "description": "Dominant colors represented as [hex, proportion] pairs"
+          },
+          "color_names": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "oneOf": [
+                  { "type": "string", "description": "English color name" },
+                  { "type": "number", "minimum": 0, "maximum": 1 }
+                ]
+              }
+            },
+            "description": "Dominant colors mapped to English names as [name, proportion] pairs"
+          },
+          "brightness": {
+            "type": "object",
+            "properties": {
+              "average_brightness": { "type": "number", "description": "Average brightness value (0-255)" },
+              "brightness_histogram": { "type": "array", "items": { "type": "number" }, "description": "Histogram of brightness values" },
+              "brightness_level": { "type": "string", "enum": ["dark", "medium", "bright"], "description": "Categorical brightness level" }
+            },
+            "required": ["average_brightness", "brightness_histogram", "brightness_level"],
+            "description": "Brightness statistics for the image"
+          }
+        },
+        "required": ["colors", "color_names", "brightness"],
+        "description": "Combined result for dominant colors, color names, and brightness analysis"
       }
     }
   }

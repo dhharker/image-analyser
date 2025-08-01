@@ -9,7 +9,7 @@ description = "Analyse the dominant colours in an image using K-means clustering
 version = "1.0.0"
 author = "Image Analysis Service"
 tags = ["colors", "clustering", "image-analysis"]
-enabled = True
+enabled = False
 
 # Input schema (optional - for complex inputs)
 input_schema = {
