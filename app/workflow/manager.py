@@ -170,6 +170,12 @@ class WorkflowManager:
         from app.database import SessionLocal
         db = SessionLocal()
         
+        # Create analysis executor for this process
+        from app.workflow.analysis_executor import AnalysisExecutor
+        from app.workflow.dependency_manager import DependencyManager
+        dependency_manager = DependencyManager()
+        analysis_executor = AnalysisExecutor(dependency_manager)
+        
         try:
             while True:
                 try:
@@ -184,7 +190,7 @@ class WorkflowManager:
                         break
                     
                     # Process the task
-                    self._process_task(task_data, worker_id, db, result_queue)
+                    self._process_task(task_data, worker_id, db, result_queue, analysis_executor)
                     
                 except Exception as e:
                     logger.error(f"Worker {worker_id} error: {str(e)}")
@@ -196,7 +202,7 @@ class WorkflowManager:
             db.close()
             logger.info(f"Worker {worker_id} stopped")
     
-    def _process_task(self, task_data: Dict, worker_id: str, db: Session, result_queue: mp.Queue):
+    def _process_task(self, task_data: Dict, worker_id: str, db: Session, result_queue: mp.Queue, analysis_executor):
         """Process a single task in the worker process."""
         task_id = task_data['task_id']
         image_id = task_data['image_id']
@@ -219,7 +225,7 @@ class WorkflowManager:
             db.commit()
             
             # Execute the analysis
-            result = self.analysis_executor.execute_task(task, db)
+            result = analysis_executor.execute_task(task, db)
             
             # Mark task as completed
             task.status = TaskStatus.COMPLETED
@@ -261,24 +267,37 @@ class WorkflowManager:
         
         logger.info("Monitor process started")
         
-        while self.running:
-            try:
-                # Process results from workers
-                while not self.result_queue_mp.empty():
-                    result_data = self.result_queue_mp.get_nowait()
-                    self._handle_worker_result(result_data)
-                
-                # Update ready tasks and distribute to workers
-                self._distribute_tasks()
-                
-                # Log statistics
-                self._log_statistics()
-                
-                time.sleep(self.config.dependency_check_interval)
-                
-            except Exception as e:
-                logger.error(f"Monitor loop error: {str(e)}")
-                time.sleep(10)
+        # Create database session for this process
+        from app.database import SessionLocal
+        db = SessionLocal()
+        
+        # Create task queue and dependency manager for this process
+        from app.workflow.task_queue import TaskQueue
+        from app.workflow.dependency_manager import DependencyManager
+        dependency_manager = DependencyManager()
+        task_queue = TaskQueue(dependency_manager)
+        
+        try:
+            while self.running:
+                try:
+                    # Process results from workers
+                    while not self.result_queue_mp.empty():
+                        result_data = self.result_queue_mp.get_nowait()
+                        self._handle_worker_result(result_data)
+                    
+                    # Update ready tasks and distribute to workers
+                    self._distribute_tasks()
+                    
+                    # Log statistics
+                    self._log_statistics()
+                    
+                    time.sleep(self.config.dependency_check_interval)
+                    
+                except Exception as e:
+                    logger.error(f"Monitor loop error: {str(e)}")
+                    time.sleep(10)
+        finally:
+            db.close()
         
         logger.info("Monitor process stopped")
     
@@ -351,8 +370,14 @@ class WorkflowManager:
         """Distribute ready tasks to worker processes."""
         db = next(get_db())
         try:
+            # Create local task queue and dependency manager
+            from app.workflow.task_queue import TaskQueue
+            from app.workflow.dependency_manager import DependencyManager
+            dependency_manager = DependencyManager()
+            task_queue = TaskQueue(dependency_manager)
+            
             # Update ready tasks
-            self.task_queue.update_ready_tasks(db)
+            task_queue.update_ready_tasks(db)
             
             # Get ready tasks and distribute to workers
             from app.database import Task, TaskStatus, ResourceType

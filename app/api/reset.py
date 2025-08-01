@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db, Task, Result
 from app.workflow.manager import WorkflowManager
 import logging
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -52,52 +53,75 @@ async def reset_analysis_data(confirm: str, request: Request, db: Session = Depe
         try:
             workflow_manager: WorkflowManager = request.app.state.workflow_manager
             logger.info(f"Workflow manager available: {workflow_manager is not None}")
+            
             if workflow_manager:
-                logger.info(f"Workflow manager running: {workflow_manager.running}")
                 logger.info(f"Workflow manager type: {type(workflow_manager)}")
-            if workflow_manager and workflow_manager.running:
-                # Add a small delay to ensure database transaction is fully committed
-                import time
-                time.sleep(0.1)
                 
-                # Manually trigger task generation for all images
-                logger.info("Calling workflow_manager.regenerate_tasks()...")
-                try:
-                    regeneration_result = workflow_manager.regenerate_tasks()
-                    logger.info(f"Task regeneration result: {regeneration_result}")
-                    
-                    # Ensure regeneration_result is serializable
-                    if hasattr(regeneration_result, '_mock_name'):
-                        # This is a mock object, don't include it in the response
-                        logger.warning("Mock object detected in regeneration result, using fallback")
-                        raise Exception("Mock object in regeneration result")
-                    
-                    logger.info("Returning success response with regeneration result")
+                # Check if workflow manager is running, if not start it
+                if not workflow_manager.running:
+                    logger.info("Workflow manager not running, starting it...")
+                    try:
+                        workflow_manager.start()
+                        # Wait a bit for the workflow to initialize
+                        time.sleep(1)
+                        logger.info("Workflow manager started successfully")
+                    except Exception as e:
+                        logger.error(f"Failed to start workflow manager: {e}")
+                        # Continue with fallback approach
+                
+                # Now try to regenerate tasks
+                if workflow_manager.running:
+                    logger.info("Workflow manager is running, regenerating tasks...")
+                    try:
+                        regeneration_result = workflow_manager.regenerate_tasks()
+                        logger.info(f"Task regeneration result: {regeneration_result}")
+                        
+                        return {
+                            "status": "success",
+                            "message": "Analysis data reset successfully",
+                            "deleted_tasks": deleted_tasks,
+                            "deleted_results": deleted_results,
+                            "regeneration": regeneration_result,
+                            "note": "New tasks have been generated for all images"
+                        }
+                    except Exception as e:
+                        logger.error(f"Error calling regenerate_tasks: {e}")
+                        # Fall back to automatic detection
+                        return {
+                            "status": "success",
+                            "message": "Analysis data reset successfully",
+                            "deleted_tasks": deleted_tasks,
+                            "deleted_results": deleted_results,
+                            "note": "Tasks will be automatically generated in the next monitoring cycle"
+                        }
+                else:
+                    logger.warning("Workflow manager failed to start")
                     return {
                         "status": "success",
                         "message": "Analysis data reset successfully",
                         "deleted_tasks": deleted_tasks,
                         "deleted_results": deleted_results,
-                        "regeneration": regeneration_result,
-                        "note": "New tasks have been generated for all images"
+                        "note": "Workflow engine will automatically detect and re-analyze all images in next cycle"
                     }
-                except Exception as e:
-                    logger.error(f"Error calling regenerate_tasks: {e}")
-                    raise
             else:
-                logger.warning("Workflow manager not available or not running")
+                logger.warning("Workflow manager not available")
+                return {
+                    "status": "success",
+                    "message": "Analysis data reset successfully",
+                    "deleted_tasks": deleted_tasks,
+                    "deleted_results": deleted_results,
+                    "note": "Workflow engine will automatically detect and re-analyze all images in next cycle"
+                }
+                
         except Exception as e:
             logger.warning(f"Could not access workflow manager: {e}")
-        
-        # Fallback when workflow manager is not available
-        logger.warning("Workflow manager not available, tasks will be generated in next monitoring cycle")
-        return {
-            "status": "success",
-            "message": "Analysis data reset successfully",
-            "deleted_tasks": deleted_tasks,
-            "deleted_results": deleted_results,
-            "note": "Workflow engine will automatically detect and re-analyze all images in next cycle"
-        }
+            return {
+                "status": "success",
+                "message": "Analysis data reset successfully",
+                "deleted_tasks": deleted_tasks,
+                "deleted_results": deleted_results,
+                "note": "Workflow engine will automatically detect and re-analyze all images in next cycle"
+            }
         
     except Exception as e:
         db.rollback()
