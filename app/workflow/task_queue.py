@@ -72,14 +72,20 @@ class TaskQueue:
         # Get all pending tasks
         pending_tasks = db.query(Task).filter(Task.status == TaskStatus.PENDING).all()
         
+        ready_count = 0
         for task in pending_tasks:
-            # Check if task is ready (dependencies completed)
+            # Check if task is ready (all dependencies completed)
             if self.dependency_manager.is_task_ready(task.image_id, task.analysis_name, db):
-                # Task is ready to run
-                logger.debug(f"Task {task.id} ({task.analysis_name}) is ready")
+                task.status = TaskStatus.READY
+                db.add(task)
+                ready_count += 1
+                logger.debug(f"Task {task.id} ({task.analysis_name}) marked READY")
             else:
-                # Task is still waiting for dependencies
                 logger.debug(f"Task {task.id} ({task.analysis_name}) waiting for dependencies")
+
+        if ready_count:
+            db.commit()
+            logger.info(f"Marked {ready_count} tasks READY")
     
     def recover_running_tasks(self, db: Session):
         """Recover tasks that were running when the system restarted."""
@@ -103,12 +109,12 @@ class TaskQueue:
             from app.database import Task, TaskStatus, ResourceType
             
             cpu_ready = db.query(Task).filter(
-                Task.status == TaskStatus.PENDING,
+                Task.status.in_([TaskStatus.PENDING, TaskStatus.READY]),
                 Task.resource_type == ResourceType.CPU
             ).count()
             
             gpu_ready = db.query(Task).filter(
-                Task.status == TaskStatus.PENDING,
+                Task.status.in_([TaskStatus.PENDING, TaskStatus.READY]),
                 Task.resource_type == ResourceType.GPU
             ).count()
             
