@@ -10,13 +10,15 @@ engine = create_engine(
     DATABASE_URL, 
     connect_args={
         "check_same_thread": False,
-        "timeout": 30,  # 30 second timeout for busy database
-        "isolation_level": None  # Use autocommit mode for better concurrency
+        "timeout": 60,  # Increased timeout for busy database
+        "isolation_level": None,  # Use autocommit mode for better concurrency
     },
     pool_pre_ping=True,  # Verify connections before use
-    pool_recycle=3600,   # Recycle connections every hour
-    pool_size=10,        # Maximum number of connections
-    max_overflow=20      # Additional connections when pool is full
+    pool_recycle=1800,   # Recycle connections every 30 minutes
+    pool_size=5,         # Reduced pool size for SQLite
+    max_overflow=10,     # Additional connections when pool is full
+    pool_timeout=30,     # Timeout for getting connection from pool
+    echo=False           # Disable SQL logging
 )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
@@ -239,9 +241,36 @@ class Result(Base):
 Base.metadata.create_all(bind=engine)
 
 def get_db():
-    """Get database session."""
+    """Get database session with improved error handling."""
     db = SessionLocal()
     try:
         yield db
+    except Exception as e:
+        db.rollback()
+        raise e
     finally:
-        db.close() 
+        db.close()
+
+def get_db_with_retry(max_retries=3, delay=1):
+    """Get database session with retry logic for handling database locks."""
+    import time
+    import sqlalchemy.exc
+    
+    for attempt in range(max_retries):
+        try:
+            db = SessionLocal()
+            # Test the connection
+            db.execute("SELECT 1")
+            return db
+        except sqlalchemy.exc.OperationalError as e:
+            if "database is locked" in str(e) and attempt < max_retries - 1:
+                db.close() if 'db' in locals() else None
+                time.sleep(delay * (2 ** attempt))  # Exponential backoff
+                continue
+            else:
+                raise e
+        except Exception as e:
+            db.close() if 'db' in locals() else None
+            raise e
+    
+    raise Exception("Failed to get database connection after retries") 

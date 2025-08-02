@@ -175,17 +175,27 @@ class TaskProcessor:
             .limit(capacity)
             .all()
         )
-        for task in ready_tasks: 
-            # Prepare inputs in main process
-            inputs = self.analysis_executor._prepare_inputs(task, {}, db)  # dependency inputs already satisfied
-            future = TaskProcessor._executor.submit(_run_analysis, task.analysis_name, inputs)
-            TaskProcessor._futures[future] = (task.image_id, task.analysis_name, task.id)
-            # Mark as RUNNING
-            task.status = TaskStatus.RUNNING
-            task.started_at = datetime.now(timezone.utc)
-            db.add(task)
-        if ready_tasks:
-            db.commit()
+        
+        # Process each task separately to avoid long transactions
+        for task in ready_tasks:
+            try:
+                # Prepare inputs in main process
+                inputs = self.analysis_executor._prepare_inputs(task, {}, db)  # dependency inputs already satisfied
+                future = TaskProcessor._executor.submit(_run_analysis, task.analysis_name, inputs)
+                TaskProcessor._futures[future] = (task.image_id, task.analysis_name, task.id)
+                
+                # Mark as RUNNING
+                task.status = TaskStatus.RUNNING
+                task.started_at = datetime.now(timezone.utc)
+                db.add(task)
+                db.commit()  # Commit immediately for each task
+                
+            except Exception as e:
+                db.rollback()
+                import logging
+                logger = logging.getLogger(__name__)
+                logger.error(f"Failed to dispatch task {task.id}: {e}")
+                continue
 
     def _background_loop(self):
         """Monitor futures, update database when completed."""
@@ -194,13 +204,29 @@ class TaskProcessor:
             if not done:
                 time.sleep(0.5)
                 continue
-            db = next(get_db())
+            
+            # Process each completed future separately to avoid long transactions
+            for fut in done:
+                image_id, analysis_name, task_id = TaskProcessor._futures.pop(fut)
+                self._process_completed_future(fut, image_id, analysis_name, task_id)
+        
+        # Cleanup executor on exit
+        TaskProcessor._executor.shutdown(wait=True)
+
+    def _process_completed_future(self, fut, image_id: str, analysis_name: str, task_id: int):
+        """Process a single completed future with retry logic."""
+        from app.database import get_db_with_retry
+        import sqlalchemy.exc
+        
+        max_retries = 3
+        for attempt in range(max_retries):
             try:
-                for fut in done:
-                    image_id, analysis_name, task_id = TaskProcessor._futures.pop(fut)
+                db = get_db_with_retry(max_retries=1, delay=0.5)
+                try:
                     task = db.query(Task).filter(Task.id == task_id).first()
                     if task is None:
-                        continue
+                        return
+                    
                     now = datetime.now(timezone.utc)
                     try:
                         result = fut.result()
@@ -215,11 +241,29 @@ class TaskProcessor:
                         task.error_message = str(e)
                         db.add(task)
                         self._save_result(db, task, result_document=str(e), completed_at=now, success=False, error=str(e))
+                    
                     db.commit()
-            finally:
-                db.close()
-        # Cleanup executor on exit
-        TaskProcessor._executor.shutdown(wait=True)
+                    break  # Success, exit retry loop
+                    
+                except sqlalchemy.exc.OperationalError as e:
+                    if "database is locked" in str(e) and attempt < max_retries - 1:
+                        db.rollback()
+                        time.sleep(0.5 * (2 ** attempt))  # Exponential backoff
+                        continue
+                    else:
+                        db.rollback()
+                        raise e
+                finally:
+                    db.close()
+                    
+            except Exception as e:
+                if attempt == max_retries - 1:
+                    # Log the final failure
+                    import logging
+                    logger = logging.getLogger(__name__)
+                    logger.error(f"Failed to process completed future after {max_retries} attempts: {e}")
+                else:
+                    time.sleep(0.5 * (2 ** attempt))
 
     # ------------------------------------------------------------------
     # Internal helpers
