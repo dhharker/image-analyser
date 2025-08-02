@@ -288,9 +288,10 @@ def _extract_subject_aware_colors(image_path: str, num_colors: int = 5) -> List[
         image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
         
         # Resize for efficiency
+        max_size = 200
         height, width = image_rgb.shape[:2]
-        if max(height, width) > 400:
-            scale = 400 / max(height, width)
+        if max(height, width) > max_size:
+            scale = max_size / max(height, width)
             new_width = int(width * scale)
             new_height = int(height * scale)
             image_rgb = cv2.resize(image_rgb, (new_width, new_height))
@@ -397,7 +398,7 @@ def _color_distance_lab(color1: Tuple[int, int, int], color2: Tuple[int, int, in
 
     return (l_diff ** 2 + a_diff ** 2 + b_diff ** 2) ** 0.5
 
-def _extract_salient_colors(image_path: str, num_colors: int = 5) -> List[str]:
+def _extract_salient_colors(image_path: str, num_colors: int = 6) -> List[str]:
     """Extract the most salient colors from an image (now uses subject-aware method)."""
     return _extract_subject_aware_colors(image_path, num_colors)
 
