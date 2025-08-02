@@ -17,4 +17,6 @@ numpy<2.0
 webcolors==24.11.1
 colormath==3.0.0
 opencv-python==4.8.1.78
-scikit-image==0.21.0 
+scikit-image==0.21.0
+torch==2.2.0
+torchvision==0.17.0 

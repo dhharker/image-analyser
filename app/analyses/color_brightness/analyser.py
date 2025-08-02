@@ -20,7 +20,7 @@ description = (
 version = "1.0.0"
 author = "Image Analysis Service"
 tags = ["colors", "brightness", "image-analysis", "aggregation"]
-enabled = True
+enabled = False
 
 # -----------------------------------------------------------------------------------
 # JSON Schemas

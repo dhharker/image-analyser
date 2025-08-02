@@ -757,19 +757,22 @@
         "type": "object",
         "properties": {
           "classifications": {
-            "type": "array",
-            "items": {
+            "type": "object",
+            "description": "Image classifications grouped by category with keywords and confidence scores",
+            "additionalProperties": {
               "type": "array",
-              "minItems": 2,
-              "maxItems": 2,
               "items": {
-                "oneOf": [
-                  { "type": "string", "description": "Classification label" },
-                  { "type": "number", "minimum": 0, "maximum": 1, "description": "Confidence score (0-1)" }
-                ]
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "oneOf": [
+                    { "type": "string", "description": "Classification keyword" },
+                    { "type": "number", "minimum": 0, "maximum": 1, "description": "Confidence score (0-1)" }
+                  ]
+                }
               }
-            },
-            "description": "Image classifications as [label, confidence] pairs"
+            }
           },
           "salient_colors": {
             "type": "array",
