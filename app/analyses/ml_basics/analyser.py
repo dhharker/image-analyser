@@ -146,6 +146,7 @@ def _create_saliency_map(image: np.ndarray) -> np.ndarray:
     """Create a saliency map using gradient-based approach."""
     if not OPENCV_AVAILABLE:
         # Fallback: return uniform saliency
+        logger.warning("OpenCV not available, using fallback method for saliency map")
         return np.ones(image.shape[:2])
     
     try:
@@ -180,6 +181,7 @@ def _segment_foreground(image: np.ndarray) -> np.ndarray:
     """Segment foreground objects using SLIC superpixels and saliency."""
     if not (OPENCV_AVAILABLE and SKIMAGE_AVAILABLE):
         # Fallback: return full image mask
+        logger.warning("OpenCV or scikit-image not available, using fallback method for foreground segmentation")
         return np.ones(image.shape[:2], dtype=bool)
     
     try:
