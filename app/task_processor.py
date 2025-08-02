@@ -72,9 +72,8 @@ class TaskProcessor:
 
         The function repeatedly:
         1. Marks PENDING tasks whose dependencies are satisfied as READY.
-        2. Executes every READY task synchronously.
-        3. Repeats the cycle until the queue is empty or all remaining tasks
-           are still waiting on unmet dependencies.
+        2. Dispatches READY tasks to background workers.
+        3. Returns current queue status.
         """
         # Promote PENDING → READY where possible
         self.task_queue.update_ready_tasks(db)
@@ -86,60 +85,6 @@ class TaskProcessor:
             "queued": db.query(Task).filter(Task.status == TaskStatus.READY).count(),
             "running": db.query(Task).filter(Task.status == TaskStatus.RUNNING).count(),
             "pending": db.query(Task).filter(Task.status == TaskStatus.PENDING).count(),
-        }
-        failed_count = 0
-
-        while True:
-            # Step 1: promote PENDING → READY where possible
-            self.task_queue.update_ready_tasks(db)
-
-            # Step 2: fetch READY tasks (could be zero)
-            ready_tasks = (
-                db.query(Task).filter(Task.status == TaskStatus.READY).all()
-            )
-            if not ready_tasks:
-                break  # nothing left to process in this cycle
-
-            for task in ready_tasks:
-                try:
-                    # Mark task as running
-                    task.status = TaskStatus.RUNNING
-                    task.started_at = datetime.now(timezone.utc)
-                    db.commit()
-
-                    # Execute the analysis
-                    result = self.analysis_executor.execute_task(task, db)
-
-                    # Mark task as completed & persist result
-                    now = datetime.now(timezone.utc)
-                    task.status = TaskStatus.COMPLETED
-                    task.completed_at = now
-                    db.add(task)
-
-                    self._save_result(db, task, result_document=result, completed_at=now, success=True)
-
-                    # Inform dependency manager so dependents can be promoted
-                    self.dependency_manager.mark_task_completed(task.image_id, task.analysis_name)
-
-                    processed_count += 1
-                    logger.info("Processed task %s: %s", task.id, task.analysis_name)
-                except Exception as e:
-                    # Mark task as failed
-                    now = datetime.now(timezone.utc)
-                    task.status = TaskStatus.FAILED
-                    task.completed_at = now
-                    task.error_message = str(e)
-                    db.add(task)
-
-                    self._save_result(db, task, result_document=str(e), completed_at=now, success=False, error=str(e))
-
-                    failed_count += 1
-                    logger.error("Failed task %s: %s - %s", task.id, task.analysis_name, e)
-
-        return {
-            "processed": processed_count,
-            "failed": failed_count,
-            "remaining_pending": db.query(Task).filter(Task.status == TaskStatus.PENDING).count(),
         }
 
     # ------------------------------------------------------------------

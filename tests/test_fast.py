@@ -50,8 +50,14 @@ class TestFastQueueStatus:
         
         assert response.status_code == 200
         response_data = response.json()
-        assert "workers" in response_data
         assert "queue" in response_data
+        # Check that queue has expected fields
+        queue_data = response_data["queue"]
+        assert "pending" in queue_data
+        assert "ready" in queue_data
+        assert "running" in queue_data
+        assert "completed" in queue_data
+        assert "failed" in queue_data
 
 @pytest.mark.fast
 @pytest.mark.unit

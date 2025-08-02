@@ -1,5 +1,6 @@
 import logging
 import time
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -29,10 +30,27 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logging.error(f"Failed to register analyses: {e}")
     
+    # Initialize workflow manager (skip during testing)
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        try:
+            from app.workflow.manager import WorkflowManager
+            workflow_manager = WorkflowManager()
+            workflow_manager.start()
+            app.state.workflow_manager = workflow_manager
+            logging.info("Workflow manager initialized and started")
+        except Exception as e:
+            logging.error(f"Failed to initialize workflow manager: {e}")
+            app.state.workflow_manager = None
+    else:
+        logging.info("Skipping workflow manager initialization during testing")
+        app.state.workflow_manager = None
+    
     logging.info("Image Analysis Service started successfully")
     yield
     # Shutdown logic
     logging.info("Stopping Image Analysis Service...")
+    if hasattr(app.state, 'workflow_manager') and app.state.workflow_manager:
+        app.state.workflow_manager.stop()
     logging.info("Image Analysis Service stopped")
 
 app = FastAPI(
