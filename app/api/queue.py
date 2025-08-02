@@ -16,6 +16,6 @@ async def get_queue_status(db: Session = Depends(get_db)):
     queue = processor.get_task_statistics(db)
     
     return {
-        "queue": queue,
-        "processing": processing_result
+        "queue": queue
+        # "processing": processing_result
     } 

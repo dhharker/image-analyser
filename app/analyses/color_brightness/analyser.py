@@ -180,7 +180,7 @@ def analyse_image(inputs: Dict[str, Any]) -> Union[Dict[str, Any], Dict[str, str
         image_small = image_rgb.resize((100, 100))  # speed-up
         data = np.array(image_small).reshape(-1, 3)
 
-        k = 3
+        k = 6
         kmeans = KMeans(n_clusters=k, n_init=3, random_state=42)
         labels = kmeans.fit_predict(data)
         counts = np.bincount(labels)
