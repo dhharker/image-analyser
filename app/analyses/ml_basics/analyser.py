@@ -10,27 +10,26 @@ from sklearn.cluster import KMeans
 from colormath.color_objects import LabColor, sRGBColor
 from colormath.color_conversions import convert_color
 
+# Set up logger first
+logger = logging.getLogger(__name__)
+
 # Try to import optional dependencies
 try:
     import cv2
     OPENCV_AVAILABLE = True
 except ImportError:
     OPENCV_AVAILABLE = False
-    logger = logging.getLogger(__name__)
     logger.warning("OpenCV not available, using fallback methods")
 
 try:
     from skimage import color, filters, morphology
-    from skimage.feature import peak_local_maxima
+    from skimage.feature import peak_local_max
     from skimage.segmentation import slic, mark_boundaries
     from skimage.util import img_as_float
     SKIMAGE_AVAILABLE = True
 except ImportError:
     SKIMAGE_AVAILABLE = False
-    logger = logging.getLogger(__name__)
     logger.warning("scikit-image not available, using fallback methods")
-
-logger = logging.getLogger(__name__)
 
 # -----------------------------------------------------------------------------------
 # Analysis metadata
