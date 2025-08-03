@@ -838,6 +838,44 @@
         },
         "required": ["category_similarities", "aggregated_scores", "model_info"],
         "description": "Semantic categorization analysis result using sentence transformers"
+      },
+      "InferGestaltAnalysisResult": {
+        "type": "object",
+        "properties": {
+          "gestalt_scores": {
+            "type": "object",
+            "description": "Normalized gestalt scores for each category (highest score normalized to 1)",
+            "properties": {
+              "land": { "type": "number", "description": "Normalized land gestalt score" },
+              "life": { "type": "number", "description": "Normalized life gestalt score" },
+              "manmade": { "type": "number", "description": "Normalized manmade gestalt score" },
+              "water": { "type": "number", "description": "Normalized water gestalt score" }
+            },
+            "required": ["land", "life", "manmade", "water"]
+          },
+          "raw_weighted_scores": {
+            "type": "object",
+            "description": "Raw weighted scores before normalization",
+            "properties": {
+              "land": { "type": "number", "description": "Raw weighted land score" },
+              "life": { "type": "number", "description": "Raw weighted life score" },
+              "manmade": { "type": "number", "description": "Raw weighted manmade score" },
+              "water": { "type": "number", "description": "Raw weighted water score" }
+            },
+            "required": ["land", "life", "manmade", "water"]
+          },
+          "processing_info": {
+            "type": "object",
+            "description": "Information about the processing steps",
+            "properties": {
+              "objects_processed": { "type": "number", "description": "Number of objects processed" },
+              "normalization_factor": { "type": "number", "description": "Factor used for normalization" }
+            },
+            "required": ["objects_processed", "normalization_factor"]
+          }
+        },
+        "required": ["gestalt_scores", "raw_weighted_scores", "processing_info"],
+        "description": "Gestalt analysis result combining confidence scores with similarity scores"
       }
     }
   }
