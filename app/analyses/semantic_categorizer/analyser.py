@@ -106,10 +106,10 @@ dependencies: List[str] = ["ml_basics"]
 
 # Category descriptions for semantic matching
 CATEGORY_DESCRIPTIONS = {
-    "lifeform": "living organisms, animals, plants, people, living things, biological entities",
+    "lifeform": "living biological organisms, humans, people, animals, reptiles, amphibians, mammals",
     "land": "terrestrial environments, landscapes, mountains, forests, deserts, natural land features, ground, earth, soil, terrain",
-    "water": "aquatic environments, bodies of water, oceans, lakes, rivers, water features",
-    "manmade": "human-made objects, objects, things, structures, buildings, vehicles, technology, artificial structures, manufactured items"
+    "water": "large quantities of water only",
+    "manmade": "buildings, vehicles, technology, artificial structures, manufactured items, architecture, roads, bridges, infrastructure, man-made objects"
 }
 
 def _get_model():
