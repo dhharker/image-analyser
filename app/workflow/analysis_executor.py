@@ -73,6 +73,22 @@ class AnalysisExecutor:
         
         return inputs
     
+    def get_task_inputs(self, db: Session, task: Task) -> Optional[Dict[str, Any]]:
+        """Get inputs for a task, including dependencies."""
+        try:
+            # Get dependency inputs
+            dependency_inputs = self.dependency_manager.get_dependency_inputs(
+                task.image_id, task.analysis_name, db
+            )
+            
+            # Prepare inputs
+            inputs = self._prepare_inputs(task, dependency_inputs, db)
+            return inputs
+            
+        except Exception as e:
+            logger.error(f"Failed to get inputs for task {task.id}: {e}")
+            return None
+    
     def _execute_analysis(self, analysis_name: str, inputs: Dict[str, Any]) -> Dict[str, Any]:
         """Execute an analysis module."""
         # Load analysis module

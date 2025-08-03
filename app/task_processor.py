@@ -4,6 +4,8 @@ import importlib
 import os
 import threading
 import time
+import signal
+import atexit
 from typing import Dict, Any
 
 from sqlalchemy.orm import Session
@@ -46,6 +48,7 @@ class TaskProcessor:
     _bg_thread: threading.Thread | None = None
     _stop_event: threading.Event | None = None
     _futures: dict = {}
+    _shutdown_registered = False
 
     def __init__(self):
         # Reuse the shared manager/graph
@@ -94,26 +97,64 @@ class TaskProcessor:
     def _ensure_background_workers(self):
         """Start the executor and dispatcher thread on first use."""
         if TaskProcessor._executor is None:
-                        # Limit CPU utilisation to ~50% by using only half the cores
+            # Limit CPU utilisation to ~50% by using only half the cores
             cpu_cores = os.cpu_count() or 2
             TaskProcessor._executor = concurrent.futures.ProcessPoolExecutor(
                 max_workers=max(1, cpu_cores // 2),
+                mp_context=None,  # Use default multiprocessing context
             )
             TaskProcessor._stop_event = threading.Event()
             TaskProcessor._bg_thread = threading.Thread(
-                target=self._background_loop,
-                name="task-dispatcher",
-                daemon=True,
+                target=self._background_loop, daemon=True
             )
             TaskProcessor._bg_thread.start()
+            
+            # Register shutdown handlers
+            if not TaskProcessor._shutdown_registered:
+                atexit.register(self._shutdown)
+                signal.signal(signal.SIGINT, self._signal_handler)
+                signal.signal(signal.SIGTERM, self._signal_handler)
+                TaskProcessor._shutdown_registered = True
+
+    def _signal_handler(self, signum, frame):
+        """Handle shutdown signals gracefully."""
+        logger.info(f"Received signal {signum}, shutting down gracefully...")
+        self._shutdown()
+        # Re-raise the signal to allow normal shutdown
+        signal.signal(signum, signal.SIG_DFL)
+        os.kill(os.getpid(), signum)
+
+    def _shutdown(self):
+        """Gracefully shutdown background workers."""
+        if TaskProcessor._stop_event:
+            TaskProcessor._stop_event.set()
+        
+        if TaskProcessor._bg_thread and TaskProcessor._bg_thread.is_alive():
+            TaskProcessor._bg_thread.join(timeout=5.0)
+            if TaskProcessor._bg_thread.is_alive():
+                logger.warning("Background thread did not stop gracefully")
+        
+        if TaskProcessor._executor:
+            # Cancel all pending futures
+            for fut in list(TaskProcessor._futures.keys()):
+                if not fut.done():
+                    fut.cancel()
+            
+            # Shutdown executor gracefully
+            TaskProcessor._executor.shutdown(wait=True)
+            TaskProcessor._executor = None
+            TaskProcessor._futures.clear()
 
     def _dispatch_ready_tasks(self, db: Session):
-        """Submit READY tasks to the process pool."""
+        """Dispatch READY tasks to background workers."""
+        # Check capacity
         max_parallel = TaskProcessor._executor._max_workers  # type: ignore[attr-defined]
         running = db.query(Task).filter(Task.status == TaskStatus.RUNNING).count()
         capacity = max(0, max_parallel - running)
+        
         if capacity == 0:
             return  # pool saturated
+        
         ready_tasks = (
             db.query(Task)
             .filter(Task.status == TaskStatus.READY)
@@ -121,42 +162,59 @@ class TaskProcessor:
             .all()
         )
         
-        # Process each task separately to avoid long transactions
         for task in ready_tasks:
+            # Check if we already have a future for this task
+            existing_future = None
+            for fut, (img_id, analysis_name, task_id) in TaskProcessor._futures.items():
+                if task_id == task.id:
+                    existing_future = fut
+                    break
+            
+            if existing_future and not existing_future.done():
+                continue  # Task already running
+            
+            # Get inputs for this task
+            inputs = self.analysis_executor.get_task_inputs(db, task)
+            if inputs is None:
+                logger.error(f"Could not get inputs for task {task.id}")
+                continue
+            
             try:
-                # Prepare inputs in main process
-                inputs = self.analysis_executor._prepare_inputs(task, {}, db)  # dependency inputs already satisfied
-                future = TaskProcessor._executor.submit(_run_analysis, task.analysis_name, inputs)
-                TaskProcessor._futures[future] = (task.image_id, task.analysis_name, task.id)
-                
-                # Mark as RUNNING
+                # Mark task as RUNNING
                 task.status = TaskStatus.RUNNING
                 task.started_at = datetime.now(timezone.utc)
                 db.add(task)
-                db.commit()  # Commit immediately for each task
+                db.commit()
+                
+                # Submit to executor
+                future = TaskProcessor._executor.submit(_run_analysis, task.analysis_name, inputs)
+                TaskProcessor._futures[future] = (task.image_id, task.analysis_name, task.id)
                 
             except Exception as e:
                 db.rollback()
-                import logging
-                logger = logging.getLogger(__name__)
                 logger.error(f"Failed to dispatch task {task.id}: {e}")
                 continue
 
     def _background_loop(self):
         """Monitor futures, update database when completed."""
         while not TaskProcessor._stop_event.is_set():
-            done = [f for f in list(TaskProcessor._futures.keys()) if f.done()]
-            if not done:
-                time.sleep(0.5)
-                continue
-            
-            # Process each completed future separately to avoid long transactions
-            for fut in done:
-                image_id, analysis_name, task_id = TaskProcessor._futures.pop(fut)
-                self._process_completed_future(fut, image_id, analysis_name, task_id)
+            try:
+                done = [f for f in list(TaskProcessor._futures.keys()) if f.done()]
+                if not done:
+                    time.sleep(0.5)
+                    continue
+                
+                # Process each completed future separately to avoid long transactions
+                for fut in done:
+                    image_id, analysis_name, task_id = TaskProcessor._futures.pop(fut)
+                    self._process_completed_future(fut, image_id, analysis_name, task_id)
+            except Exception as e:
+                logger.error(f"Error in background loop: {e}")
+                time.sleep(1.0)  # Wait before retrying
         
         # Cleanup executor on exit
-        TaskProcessor._executor.shutdown(wait=True)
+        if TaskProcessor._executor:
+            TaskProcessor._executor.shutdown(wait=True)
 
     def _process_completed_future(self, fut, image_id: str, analysis_name: str, task_id: int):
         """Process a single completed future with retry logic."""
