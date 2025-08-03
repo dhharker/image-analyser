@@ -44,22 +44,18 @@ async def get_image_thumbnail(
         pil_img = PILImage.open(f)
         pil_img = pil_img.convert("RGB")
 
-    # Crop-zoom to 400x400
+    # Resize so largest dimension is 400px
     width, height = pil_img.size
-    aspect = THUMB_SIZE[0] / THUMB_SIZE[1]
-    img_aspect = width / height
-    if img_aspect > aspect:
-        # Image is wider than target aspect ratio
-        new_width = int(height * aspect)
-        offset = (width - new_width) // 2
-        crop_box = (offset, 0, offset + new_width, height)
+    if width > height:
+        # Landscape image - width is larger
+        new_width = 400
+        new_height = int(height * (400 / width))
     else:
-        # Image is taller than target aspect ratio
-        new_height = int(width / aspect)
-        offset = (height - new_height) // 2
-        crop_box = (0, offset, width, offset + new_height)
-    pil_img = pil_img.crop(crop_box)
-    pil_img = pil_img.resize(THUMB_SIZE, PILImage.LANCZOS)
+        # Portrait or square image - height is larger or equal
+        new_height = 400
+        new_width = int(width * (400 / height))
+    
+    pil_img = pil_img.resize((new_width, new_height), PILImage.LANCZOS)
 
     # Save to buffer and disk
     buf = io.BytesIO()

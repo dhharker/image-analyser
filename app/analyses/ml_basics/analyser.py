@@ -34,7 +34,7 @@ except ImportError:
 try:
     import torch
     import torchvision.transforms as transforms
-    from torchvision.models import resnet18, ResNet18_Weights
+    from torchvision.models import resnet50, ResNet50_Weights
     TORCH_AVAILABLE = True
 except ImportError:
     TORCH_AVAILABLE = False
@@ -46,7 +46,7 @@ except ImportError:
 name = "ml_basics"
 description = (
     "ML-based image analyser that performs intelligent classification into lifeform, land, "
-    "water, and manmade structure categories using pre-trained ResNet model, along with "
+    "water, and manmade categories using pre-trained ResNet50 model, along with "
     "subject-aware color analysis."
 )
 version = "1.0.0"
@@ -100,7 +100,7 @@ output_schema: Dict[str, Any] = {
 dependencies: List[str] = []
 
 # -----------------------------------------------------------------------------------
-# Simple Classification (Rule-based for now)
+# Classification Functions
 # -----------------------------------------------------------------------------------
 
 def _classify_image_ml(image_path: str) -> Dict[str, List[Tuple[str, float]]]:
@@ -111,7 +111,7 @@ def _classify_image_ml(image_path: str) -> Dict[str, List[Tuple[str, float]]]:
     
     try:
         # Load pre-trained model
-        model = resnet18(weights=ResNet18_Weights.IMAGENET1K_V1)
+        model = resnet50(weights=ResNet50_Weights.IMAGENET1K_V1)
         model.eval()
         
         # Define image transformations
@@ -133,6 +133,7 @@ def _classify_image_ml(image_path: str) -> Dict[str, List[Tuple[str, float]]]:
         
         # Map ImageNet classes to our categories
         classifications = []
+        unmatched_classifications = []
         
         # Get top predictions
         top_probs, top_indices = torch.topk(probabilities, 5)
@@ -149,7 +150,8 @@ def _classify_image_ml(image_path: str) -> Dict[str, List[Tuple[str, float]]]:
                 'toilet', 'tv', 'laptop', 'mouse', 'remote', 'keyboard', 'cell phone', 'microwave',
                 'oven', 'toaster', 'sink', 'refrigerator', 'book', 'clock', 'vase', 'scissors',
                 'teddy bear', 'hair drier', 'toothbrush', 'animal', 'fish', 'reptile', 'amphibian',
-                'insect', 'spider', 'crustacean', 'mollusk', 'plant', 'flower', 'tree', 'bush',
+                'insect', 'spider', 'crustacean', 'mollusk', 'snake', 'lizard', 'turtle', 'frog',
+                'toad', 'salamander', 'newt', 'plant', 'flower', 'tree', 'bush',
                 'grass', 'moss', 'fungus', 'algae', 'bacteria', 'virus', 'microorganism'
             ],
             'land': [
@@ -196,20 +198,23 @@ def _classify_image_ml(image_path: str) -> Dict[str, List[Tuple[str, float]]]:
         }
         
         # Get ImageNet class names
-        class_names = ResNet18_Weights.IMAGENET1K_V1.meta["categories"]
+        class_names = ResNet50_Weights.IMAGENET1K_V1.meta["categories"]
         
         # Process predictions
         for prob, idx in zip(top_probs[0], top_indices[0]):
             class_name = class_names[idx]
             confidence = prob.item()
+            matched = False
             
             # Map to our categories
             for category, keywords in category_mappings.items():
-                if any(keyword in class_name.lower() for keyword in keywords):
+                if any(keyword in class_name.lower().split() or keyword == class_name.lower() for keyword in keywords):
                     classifications.append((category, class_name, confidence))
+                    matched = True
                     break
-            else:
-                # If no specific category matches, try to infer from class name
+            
+            # If no match found, check fallback logic
+            if not matched:
                 if any(word in class_name.lower() for word in ['person', 'animal', 'bird', 'fish']):
                     classifications.append(('lifeform', class_name, confidence * 0.8))
                 elif any(word in class_name.lower() for word in ['building', 'house', 'bridge', 'tower']):
@@ -218,14 +223,13 @@ def _classify_image_ml(image_path: str) -> Dict[str, List[Tuple[str, float]]]:
                     classifications.append(('water', class_name, confidence * 0.8))
                 elif any(word in class_name.lower() for word in ['mountain', 'forest', 'desert', 'grass']):
                     classifications.append(('land', class_name, confidence * 0.8))
-        
-        # If no classifications found, return a default
-        if not classifications:
-            classifications.append(('unknown', 'unknown', 0.5))
+                else:
+                    # If still no match, add to unmatched
+                    unmatched_classifications.append((class_name, confidence))
         
         # Sort by confidence and get top results
         classifications.sort(key=lambda x: x[2], reverse=True)
-        top_classifications = classifications[:3]  # Get top 3 classifications
+        top_classifications = classifications[:3]  # Get top 3 matched classifications
         
         # Convert to category-based dictionary
         result = {}
@@ -233,6 +237,10 @@ def _classify_image_ml(image_path: str) -> Dict[str, List[Tuple[str, float]]]:
             if category not in result:
                 result[category] = []
             result[category].append((keyword, confidence))
+        
+        # Add unmatched classifications under "unknown" category
+        if unmatched_classifications:
+            result['unknown'] = unmatched_classifications
         
         return result
         
@@ -293,221 +301,14 @@ def _classify_image_simple(image_path: str) -> Dict[str, List[Tuple[str, float]]
         
     except Exception as e:
         logger.error(f"Error in simple classification: {e}")
-        return {"unknown": [("unknown", 0.0)]}
+        return {"unknown": [("error", 0.0)]}
 
 # -----------------------------------------------------------------------------------
 # Subject-Aware Color Detection Functions
 # -----------------------------------------------------------------------------------
 
-def _create_saliency_map(image: np.ndarray) -> np.ndarray:
-    """Create a saliency map using gradient-based approach."""
-    if not OPENCV_AVAILABLE:
-        # Fallback: return uniform saliency
-        logger.warning("OpenCV not available, using fallback method for saliency map")
-        return np.ones(image.shape[:2])
-    
-    try:
-        # Convert to grayscale for saliency detection
-        gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
-        
-        # Apply Gaussian blur to reduce noise
-        blurred = cv2.GaussianBlur(gray, (5, 5), 0)
-        
-        # Compute gradients
-        grad_x = cv2.Sobel(blurred, cv2.CV_64F, 1, 0, ksize=3)
-        grad_y = cv2.Sobel(blurred, cv2.CV_64F, 0, 1, ksize=3)
-        
-        # Compute gradient magnitude
-        gradient_magnitude = np.sqrt(grad_x**2 + grad_y**2)
-        
-        # Normalize to 0-1 range
-        saliency = gradient_magnitude / np.max(gradient_magnitude)
-        
-        # Apply morphological operations to enhance salient regions
-        kernel = np.ones((3, 3), np.uint8)
-        saliency = cv2.morphologyEx(saliency, cv2.MORPH_CLOSE, kernel)
-        
-        return saliency
-        
-    except Exception as e:
-        logger.error(f"Error creating saliency map: {e}")
-        # Return uniform saliency if error
-        return np.ones(image.shape[:2])
-
-def _segment_foreground(image: np.ndarray) -> np.ndarray:
-    """Segment foreground objects using SLIC superpixels and saliency."""
-    if not (OPENCV_AVAILABLE and SKIMAGE_AVAILABLE):
-        # Fallback: return full image mask
-        logger.warning("OpenCV or scikit-image not available, using fallback method for foreground segmentation")
-        return np.ones(image.shape[:2], dtype=bool)
-    
-    try:
-        # Convert to float for SLIC
-        image_float = img_as_float(image)
-        
-        # Apply SLIC segmentation
-        segments = slic(image_float, n_segments=50, compactness=10, sigma=1)
-        
-        # Create saliency map
-        saliency = _create_saliency_map(image)
-        
-        # Create foreground mask based on saliency
-        threshold = np.percentile(saliency, 70)  # Top 30% salient regions
-        foreground_mask = saliency > threshold
-        
-        # Clean up mask with morphological operations
-        kernel = np.ones((5, 5), np.uint8)
-        foreground_mask = cv2.morphologyEx(foreground_mask.astype(np.uint8), cv2.MORPH_CLOSE, kernel)
-        foreground_mask = cv2.morphologyEx(foreground_mask, cv2.MORPH_OPEN, kernel)
-        
-        return foreground_mask.astype(bool)
-        
-    except Exception as e:
-        logger.error(f"Error segmenting foreground: {e}")
-        # Return full image mask if error
-        return np.ones(image.shape[:2], dtype=bool)
-
-def _apply_perceptual_color_weights(colors: List[Tuple[str, float]]) -> List[Tuple[str, float]]:
-    """Apply perceptual color weights to boost certain hues."""
-    # Perceptual salience weights based on human vision research
-    perceptual_weights = {
-        'red': 1.3,      # Red is highly salient
-        'orange': 1.2,   # Orange is very noticeable
-        'yellow': 1.1,   # Yellow is bright and attention-grabbing
-        'green': 1.15,   # Green is natural and noticeable
-        'blue': 1.0,     # Blue is neutral
-        'purple': 1.1,   # Purple is distinctive
-        'pink': 1.25,    # Pink is attention-grabbing
-        'brown': 0.9,    # Brown is less salient
-        'gray': 0.8,     # Gray is least salient
-        'white': 0.9,    # White is neutral
-        'black': 0.85    # Black is less salient
-    }
-    
-    weighted_colors = []
-    for hex_color, proportion in colors:
-        # Determine color category
-        rgb = _hex_to_rgb(hex_color)
-        color_category = _categorize_color(rgb)
-        
-        # Apply perceptual weight
-        weight = perceptual_weights.get(color_category, 1.0)
-        weighted_proportion = proportion * weight
-        
-        weighted_colors.append((hex_color, weighted_proportion))
-    
-    # Sort by weighted proportion
-    weighted_colors.sort(key=lambda x: x[1], reverse=True)
-    return weighted_colors
-
-def _categorize_color(rgb: Tuple[int, int, int]) -> str:
-    """Categorize RGB color into perceptual color names."""
-    r, g, b = rgb
-    
-    # Simple color categorization
-    if r > 200 and g < 100 and b < 100:
-        return 'red'
-    elif r > 200 and g > 150 and b < 100:
-        return 'orange'
-    elif r > 200 and g > 200 and b < 100:
-        return 'yellow'
-    elif r < 100 and g > 150 and b < 100:
-        return 'green'
-    elif r < 100 and g < 100 and b > 150:
-        return 'blue'
-    elif r > 150 and g < 100 and b > 150:
-        return 'purple'
-    elif r > 200 and g > 100 and g < 200 and b > 150:
-        return 'pink'
-    elif r > 150 and g > 100 and b < 100:
-        return 'brown'
-    elif abs(r - g) < 30 and abs(g - b) < 30:
-        if r > 200:
-            return 'white'
-        elif r < 50:
-            return 'black'
-        else:
-            return 'gray'
-    else:
-        return 'blue'  # default
-
-def _extract_subject_aware_colors(image_path: str, num_colors: int = 5) -> List[str]:
-    """Extract subject-aware colors prioritizing foreground objects."""
-    if not (OPENCV_AVAILABLE and SKIMAGE_AVAILABLE):
-        # Fallback to simple color extraction if advanced libraries not available
-        return _extract_salient_colors_simple(image_path, num_colors)
-    
-    try:
-        # Load image
-        image = cv2.imread(image_path)
-        if image is None:
-            raise ValueError(f"Could not load image: {image_path}")
-        
-        # Convert BGR to RGB
-        image_rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-        
-        # Resize for efficiency
-        max_size = 200
-        height, width = image_rgb.shape[:2]
-        if max(height, width) > max_size:
-            scale = max_size / max(height, width)
-            new_width = int(width * scale)
-            new_height = int(height * scale)
-            image_rgb = cv2.resize(image_rgb, (new_width, new_height))
-        
-        # Segment foreground
-        foreground_mask = _segment_foreground(image_rgb)
-        
-        # Extract colors from foreground only
-        foreground_pixels = image_rgb[foreground_mask]
-        
-        if len(foreground_pixels) == 0:
-            # Fallback to full image if no foreground detected
-            foreground_pixels = image_rgb.reshape(-1, 3)
-        
-        # Convert to LAB color space for better clustering
-        lab_image = color.rgb2lab(foreground_pixels.reshape(-1, 1, 3))
-        lab_pixels = lab_image.reshape(-1, 3)
-        
-        # Apply K-means clustering in LAB space
-        kmeans = KMeans(n_clusters=num_colors, n_init=3, random_state=42)
-        cluster_labels = kmeans.fit_predict(lab_pixels)
-        
-        # Count pixels per cluster
-        unique_labels, counts = np.unique(cluster_labels, return_counts=True)
-        
-        # Convert cluster centers back to RGB
-        colors_with_proportions = []
-        for i, (label, count) in enumerate(zip(unique_labels, counts)):
-            if count > 0:  # Only include clusters with pixels
-                # Convert LAB center back to RGB
-                lab_center = kmeans.cluster_centers_[label]
-                lab_center_reshaped = lab_center.reshape(1, 1, 3)
-                rgb_center = color.lab2rgb(lab_center_reshaped).reshape(3)
-                
-                # Convert to hex
-                hex_color = "#{:02x}{:02x}{:02x}".format(
-                    int(rgb_center[0] * 255),
-                    int(rgb_center[1] * 255),
-                    int(rgb_center[2] * 255)
-                )
-                
-                proportion = count / len(foreground_pixels)
-                colors_with_proportions.append((hex_color, proportion))
-        
-        # Apply perceptual color weights
-        weighted_colors = _apply_perceptual_color_weights(colors_with_proportions)
-        
-        # Return top colors as hex strings
-        return [color[0] for color in weighted_colors[:num_colors]]
-        
-    except Exception as e:
-        logger.error(f"Error in subject-aware color extraction: {e}")
-        # Fallback to simple color extraction
-        return _extract_salient_colors_simple(image_path, num_colors)
-
-def _extract_salient_colors_simple(image_path: str, num_colors: int = 5) -> List[str]:
-    """Simple fallback color extraction."""
+def _extract_salient_colors(image_path: str, num_colors: int = 5) -> List[str]:
+    """Extract the most salient colors from an image."""
     try:
         # Load and resize image for efficiency
         image = Image.open(image_path).convert("RGB")
@@ -533,33 +334,6 @@ def _extract_salient_colors_simple(image_path: str, num_colors: int = 5) -> List
     except Exception as e:
         logger.error(f"Error extracting colors: {e}")
         return ["#808080"]  # fallback to gray
-
-# Legacy functions for backward compatibility
-def _hex_to_rgb(hex_color: str) -> Tuple[int, int, int]:
-    """Convert hex colour string to an RGB tuple."""
-    hex_color = hex_color.lstrip("#")
-    return tuple(int(hex_color[i : i + 2], 16) for i in (0, 2, 4))
-
-def _rgb_to_lab(rgb: Tuple[int, int, int]) -> LabColor:
-    """Convert an RGB colour to CIELAB colour space."""
-    r, g, b = [x / 255.0 for x in rgb]
-    rgb_color = sRGBColor(r, g, b)
-    return convert_color(rgb_color, LabColor)
-
-def _color_distance_lab(color1: Tuple[int, int, int], color2: Tuple[int, int, int]) -> float:
-    """Euclidean distance between two colours in CIELAB space."""
-    lab1 = _rgb_to_lab(color1)
-    lab2 = _rgb_to_lab(color2)
-
-    l_diff = lab1.lab_l - lab2.lab_l
-    a_diff = lab1.lab_a - lab2.lab_a
-    b_diff = lab1.lab_b - lab2.lab_b
-
-    return (l_diff ** 2 + a_diff ** 2 + b_diff ** 2) ** 0.5
-
-def _extract_salient_colors(image_path: str, num_colors: int = 6) -> List[str]:
-    """Extract the most salient colors from an image (now uses subject-aware method)."""
-    return _extract_subject_aware_colors(image_path, num_colors)
 
 # -----------------------------------------------------------------------------------
 # Classification Functions
@@ -597,4 +371,4 @@ def analyse_image(inputs: Dict[str, Any]) -> Union[Dict[str, Any], Dict[str, str
         
     except Exception as e:
         logger.error(f"Error in ml_basics analysis: {e}")
-        return {"error": str(e)} 
+        return {"error": str(e)}
