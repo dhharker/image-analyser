@@ -600,6 +600,116 @@
         }
       }
     },
+    "/analyses/{analysis_name}/reset": {
+      "post": {
+        "summary": "Reset analysis data for specific analysis",
+        "description": "Delete tasks and results for a specific analysis type and any analyses that depend on it. This will cause the workflow engine to re-analyze all images for the affected analyses.",
+        "parameters": [
+          {
+            "name": "analysis_name",
+            "in": "path",
+            "required": true,
+            "description": "Name of the analysis to reset (e.g., 'color_brightness')",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]+$"
+            }
+          },
+          {
+            "name": "confirm",
+            "in": "query",
+            "required": true,
+            "description": "Must be set to 'yes' to confirm the reset operation",
+            "schema": {
+              "type": "string",
+              "enum": ["yes"],
+              "description": "Confirmation parameter - must be exactly 'yes'"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reset completed successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": ["success"],
+                      "description": "Reset status"
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "Success message"
+                    },
+                    "analysis_name": {
+                      "type": "string",
+                      "description": "Name of the analysis that was reset"
+                    },
+                    "affected_analyses": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "List of all analyses affected by the reset (including dependencies)"
+                    },
+                    "deleted_tasks": {
+                      "type": "integer",
+                      "description": "Number of tasks deleted"
+                    },
+                    "deleted_results": {
+                      "type": "integer",
+                      "description": "Number of results deleted"
+                    },
+                    "regeneration": {
+                      "type": "object",
+                      "properties": {
+                        "deleted_tasks": {
+                          "type": "integer",
+                          "description": "Number of tasks deleted"
+                        },
+                        "created_tasks": {
+                          "type": "integer",
+                          "description": "Number of new tasks created"
+                        },
+                        "total_images": {
+                          "type": "integer",
+                          "description": "Total number of images processed"
+                        }
+                      },
+                      "required": ["deleted_tasks", "created_tasks", "total_images"]
+                    },
+                    "note": {
+                      "type": "string",
+                      "description": "Additional information about the reset"
+                    }
+                  },
+                  "required": ["status", "message", "analysis_name", "affected_analyses", "deleted_tasks", "deleted_results", "regeneration", "note"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request - confirmation parameter not set to 'yes' or invalid analysis name",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPError" }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error - reset operation failed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPError" }
+              }
+            }
+          }
+        }
+      }
+    },
     "/reset": {
       "post": {
         "summary": "Reset all analysis data",
