@@ -164,30 +164,30 @@ DIRECT_MAPPINGS = {
     "submarine": {"lifeform": 0.0, "land": 0.0, "water": 0.7, "manmade": 0.3},
     "dock": {"lifeform": 0.0, "land": 0.1, "water": 0.6, "manmade": 0.3},
     
-    # Manmade objects - more balanced scores
+    # Manmade objects - reduced bias towards manmade
     "building": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
     "house": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
     "car": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
     "truck": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
     "train": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
     "airplane": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
-    "boat": {"lifeform": 0.0, "land": 0.0, "water": 0.3, "manmade": 0.7},
-    "ship": {"lifeform": 0.0, "land": 0.0, "water": 0.3, "manmade": 0.7},
-    "bridge": {"lifeform": 0.0, "land": 0.1, "water": 0.2, "manmade": 0.7},
+    "boat": {"lifeform": 0.0, "land": 0.0, "water": 0.4, "manmade": 0.6},  # Reduced manmade
+    "ship": {"lifeform": 0.0, "land": 0.0, "water": 0.4, "manmade": 0.6},  # Reduced manmade
+    "bridge": {"lifeform": 0.0, "land": 0.1, "water": 0.3, "manmade": 0.6},  # Reduced manmade
     "road": {"lifeform": 0.0, "land": 0.2, "water": 0.0, "manmade": 0.8},
-    "dam": {"lifeform": 0.0, "land": 0.2, "water": 0.4, "manmade": 0.4},  # More balanced
-    "pier": {"lifeform": 0.0, "land": 0.1, "water": 0.4, "manmade": 0.5},  # More balanced
+    "dam": {"lifeform": 0.0, "land": 0.35, "water": 0.55, "manmade": 0.8},
+    "pier": {"lifeform": 0.0, "land": 0.1, "water": 0.5, "manmade": 0.4},  # Further reduced manmade
     "viaduct": {"lifeform": 0.0, "land": 0.1, "water": 0.1, "manmade": 0.8},
-    "steel arch bridge": {"lifeform": 0.0, "land": 0.1, "water": 0.2, "manmade": 0.7},
-    "aircraft carrier": {"lifeform": 0.0, "land": 0.0, "water": 0.3, "manmade": 0.7},
+    "steel arch bridge": {"lifeform": 0.0, "land": 0.1, "water": 0.3, "manmade": 0.6},  # Reduced manmade
+    "aircraft carrier": {"lifeform": 0.0, "land": 0.0, "water": 0.4, "manmade": 0.6},  # Reduced manmade
     "dome": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
-    "fountain": {"lifeform": 0.0, "land": 0.1, "water": 0.3, "manmade": 0.6},
+    "fountain": {"lifeform": 0.0, "land": 0.1, "water": 0.4, "manmade": 0.5},  # Reduced manmade
     "potter's wheel": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
     "steel drum": {"lifeform": 0.0, "land": 0.0, "water": 0.0, "manmade": 0.9},
     "solar dish": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
-    "bobsled": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
+    "bobsled": {"lifeform": 0.0, "land": 0.1, "water": 0.1, "manmade": 0.8},
     "bullet train": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
-    "wreck": {"lifeform": 0.0, "land": 0.1, "water": 0.2, "manmade": 0.7},
+    "wreck": {"lifeform": 0.0, "land": 0.1, "water": 0.3, "manmade": 0.6},  # Reduced manmade
     "bannister": {"lifeform": 0.0, "land": 0.0, "water": 0.0, "manmade": 0.9},
     "wing": {"lifeform": 0.0, "land": 0.0, "water": 0.0, "manmade": 0.9},
     "clock": {"lifeform": 0.0, "land": 0.0, "water": 0.0, "manmade": 0.9},
@@ -299,8 +299,8 @@ def _aggregate_scores_enhanced(category_similarities: Dict[str, Dict[str, float]
     # First pass: collect all scores and count contributions
     for object_name, similarities in category_similarities.items():
         confidence = object_confidences.get(object_name, 1.0)
-        # Use a lower minimum weight to reduce bias
-        weight = max(confidence * 0.5, 0.05)  # Reduce confidence impact
+        # Use an even lower minimum weight to reduce bias further
+        weight = max(confidence * 0.4, 0.03)  # Further reduced confidence impact
         
         for category, score in similarities.items():
             category_scores[category] += score * weight
@@ -316,6 +316,14 @@ def _aggregate_scores_enhanced(category_similarities: Dict[str, Dict[str, float]
                 category_scores[category] /= category_counts[category]
             else:
                 category_scores[category] = 0.0
+    
+    # Apply slight bias correction to reduce manmade dominance
+    if category_scores["manmade"] > 0.35:  # Lowered threshold from 0.4 to 0.35
+        # Boost water and land slightly
+        if category_scores["water"] > 0:
+            category_scores["water"] *= 1.05  # Increased from 1.1 to 1.15
+        if category_scores["land"] > 0:
+            category_scores["land"] *= 1.15  # Increased from 1.05 to 1.1
     
     # Normalize to sum to 1.0
     total_score = sum(category_scores.values())
