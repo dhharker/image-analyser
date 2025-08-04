@@ -9,7 +9,7 @@ import os
 
 router = APIRouter()
 
-THUMB_SIZE = (400, 400)
+THUMB_SIZE = (500, 500)
 THUMB_QUALITY = 50
 UPLOAD_DIR = Path("uploads")
 
@@ -48,12 +48,12 @@ async def get_image_thumbnail(
     width, height = pil_img.size
     if width > height:
         # Landscape image - width is larger
-        new_width = 400
-        new_height = int(height * (400 / width))
+        new_width = 500
+        new_height = int(height * (500 / width))
     else:
         # Portrait or square image - height is larger or equal
-        new_height = 400
-        new_width = int(width * (400 / height))
+        new_height = 500
+        new_width = int(width * (500 / height))
     
     pil_img = pil_img.resize((new_width, new_height), PILImage.LANCZOS)
 
