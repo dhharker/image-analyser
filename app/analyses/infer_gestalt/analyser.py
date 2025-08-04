@@ -31,11 +31,11 @@ input_schema: Dict[str, Any] = {
         },
         "ml_basics": {
             "type": "object",
-            "description": "Output from ml_basics analyser containing classifications and confidence scores",
+            "description": "Output from ml_basics analyser containing model predictions and confidence scores",
             "properties": {
-                "classifications": {
+                "model_predictions": {
                     "type": "object",
-                    "description": "Object classifications from ml_basics with confidence scores"
+                    "description": "Model predictions from ml_basics with class names and confidence scores"
                 },
                 "salient_colors": {
                     "type": "array",
@@ -110,23 +110,20 @@ def _extract_confidence_scores(ml_basics_output: Dict[str, Any]) -> Dict[str, fl
     confidence_scores = {}
     
     try:
-        classifications = ml_basics_output.get("classifications", {})
+        model_predictions = ml_basics_output.get("model_predictions", {})
         
-        for category, objects in classifications.items():
-            if isinstance(objects, list):
-                for item in objects:
+        # Combine predictions from all models
+        for model_name, predictions in model_predictions.items():
+            if isinstance(predictions, list):
+                for item in predictions:
                     if isinstance(item, (list, tuple)) and len(item) >= 2:
                         object_name = str(item[0])
                         confidence = float(item[1])
-                        confidence_scores[object_name] = confidence
-                    elif isinstance(item, str):
-                        # If only object name is provided, use default confidence
-                        object_name = item
-                        confidence_scores[object_name] = 0.5
-            elif isinstance(objects, dict):
-                # Handle case where objects might be a dict
-                for object_name, confidence in objects.items():
-                    confidence_scores[str(object_name)] = float(confidence)
+                        # Use the highest confidence score if object appears in multiple models
+                        if object_name in confidence_scores:
+                            confidence_scores[object_name] = max(confidence_scores[object_name], confidence)
+                        else:
+                            confidence_scores[object_name] = confidence
         
         return confidence_scores
         

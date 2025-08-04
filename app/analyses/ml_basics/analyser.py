@@ -76,9 +76,9 @@ input_schema: Dict[str, Any] = {
 output_schema: Dict[str, Any] = {
     "type": "object",
     "properties": {
-        "classifications": {
+        "model_predictions": {
             "type": "object",
-            "description": "Image classifications grouped by category with keywords and confidence scores",
+            "description": "Predictions from each model with class names and confidence scores",
             "additionalProperties": {
                 "type": "array",
                 "items": {
@@ -86,7 +86,7 @@ output_schema: Dict[str, Any] = {
                     "minItems": 2,
                     "maxItems": 2,
                     "items": [
-                        {"type": "string", "description": "Classification keyword"},
+                        {"type": "string", "description": "Class name"},
                         {"type": "number", "description": "Confidence score (0-1)"}
                     ]
                 }
@@ -98,7 +98,7 @@ output_schema: Dict[str, Any] = {
             "items": {"type": "string"}
         }
     },
-    "required": ["classifications", "salient_colors"]
+    "required": ["model_predictions", "salient_colors"]
 }
 
 # ML dependencies for this analyser
@@ -139,18 +139,6 @@ MODEL_CONFIGS = {
 # -----------------------------------------------------------------------------------
 # Advanced Classification Functions
 # -----------------------------------------------------------------------------------
-
-
-def _select_optimal_models(image_features: Dict[str, float]) -> List[str]:
-    """Select the best models based on image characteristics."""
-    # Always use all four models for maximum coverage and consistency
-    models = ['swin', 'efficientnet', 'convnext', 'resnet']
-    
-    # Log the features for debugging (optional)
-    logger.debug(f"Image features: {image_features}")
-    logger.info(f"Using all four models for classification: {models}")
-    
-    return models
 
 def _classify_with_model(model_name: str, image_path: str) -> List[Tuple[str, float]]:
     """Classify image using a specific model."""
@@ -198,73 +186,6 @@ def _classify_with_model(model_name: str, image_path: str) -> List[Tuple[str, fl
         logger.error(f"Error in {model_name} classification: {e}")
         return []
 
-def _categorize_predictions(predictions: List[Tuple[str, float]]) -> Dict[str, List[Tuple[str, float]]]:
-    """Categorize predictions using semantic analysis instead of keyword lists."""
-    categories = {
-        'lifeform': [],
-        'land': [],
-        'water': [],
-        'manmade': []
-    }
-    
-    # Expanded semantic patterns for better categorization
-    patterns = {
-        'lifeform': [
-            'person', 'people', 'human', 'man', 'woman', 'child', 'boy', 'girl',
-            'animal', 'bird', 'fish', 'cat', 'dog', 'horse', 'cow', 'sheep', 'pig',
-            'plant', 'tree', 'flower', 'grass', 'bush', 'shrub', 'vine', 'leaf',
-            'french bulldog', 'bulldog', 'poodle', 'retriever', 'shepherd', 'terrier'
-        ],
-        'land': [
-            'mountain', 'hill', 'forest', 'desert', 'grass', 'rock', 'stone', 'cliff',
-            'beach', 'shore', 'sand', 'dune', 'valley', 'canyon', 'plateau', 'meadow',
-            'field', 'garden', 'park', 'landscape', 'terrain', 'geology', 'pyramid'
-        ],
-        'water': [
-            'water', 'ocean', 'sea', 'lake', 'river', 'stream', 'pond', 'pool',
-            'wave', 'splash', 'bubble', 'foam', 'spray', 'droplet', 'liquid',
-            'swimming', 'swimmer', 'diving', 'surfing', 'sailing', 'boating',
-            'aquarium', 'tank', 'reservoir', 'dam', 'waterfall', 'fountain'
-        ],
-        'manmade': [
-            'building', 'house', 'skyscraper', 'tower', 'bridge', 'road', 'highway',
-            'vehicle', 'car', 'truck', 'bus', 'train', 'airplane', 'ship', 'boat',
-            'machine', 'equipment', 'tool', 'furniture', 'chair', 'table', 'bed',
-            'pyramid', 'temple', 'church', 'mosque', 'castle', 'palace', 'monument'
-        ]
-    }
-    
-    for class_name, confidence in predictions:
-        class_lower = class_name.lower()
-        matched = False
-        
-        # Check each category pattern
-        for category, keywords in patterns.items():
-            if any(keyword in class_lower for keyword in keywords):
-                categories[category].append((class_name, confidence))
-                matched = True
-                break
-        
-        # If no pattern match, use semantic similarity with more comprehensive rules
-        if not matched:
-            # More comprehensive semantic rules
-            if any(word in class_lower for word in ['person', 'people', 'human', 'man', 'woman', 'child', 'animal', 'bird', 'fish', 'cat', 'dog', 'horse', 'cow', 'plant', 'tree', 'flower', 'grass']):
-                categories['lifeform'].append((class_name, confidence * 0.8))
-            elif any(word in class_lower for word in ['building', 'house', 'tower', 'bridge', 'road', 'vehicle', 'car', 'truck', 'machine', 'equipment', 'furniture', 'pyramid', 'temple', 'church', 'castle']):
-                categories['manmade'].append((class_name, confidence * 0.8))
-            elif any(word in class_lower for word in ['water', 'ocean', 'sea', 'lake', 'river', 'pool', 'swimming', 'swimmer', 'diving', 'surfing', 'sailing', 'boating']):
-                categories['water'].append((class_name, confidence * 0.8))
-            elif any(word in class_lower for word in ['mountain', 'hill', 'forest', 'desert', 'grass', 'rock', 'beach', 'shore', 'sand', 'landscape', 'terrain']):
-                categories['land'].append((class_name, confidence * 0.8))
-    
-    # Sort each category by confidence and keep top 3
-    for category in categories:
-        categories[category].sort(key=lambda x: x[1], reverse=True)
-        categories[category] = categories[category][:3]
-    
-    # Remove empty categories
-    return {k: v for k, v in categories.items() if v}
-
 def _classify_image_advanced(image_path: str) -> Dict[str, List[Tuple[str, float]]]:
     """Advanced classification using multiple models optimized for different scene types."""
     if not TORCH_AVAILABLE:
@@ -273,33 +194,18 @@ def _classify_image_advanced(image_path: str) -> Dict[str, List[Tuple[str, float
         sys.exit("Fatal error: PyTorch is required for ml_basics advanced classification.")
     
     try:
-        # Analyze image features to select optimal models
-        selected_models = _select_optimal_models(image_features)
+        # Use all four models for maximum coverage and consistency
+        models = ['swin', 'efficientnet', 'convnext', 'resnet']
         
-        logger.info(f"Selected models for classification: {selected_models}")
+        logger.info(f"Using all four models for classification: {models}")
         
-        # Get predictions from all selected models
-        all_predictions = []
-        for model_name in selected_models:
+        # Get predictions from all models
+        model_predictions = {}
+        for model_name in models:
             predictions = _classify_with_model(model_name, image_path)
-            all_predictions.extend(predictions)
+            model_predictions[model_name] = predictions
         
-        # Combine and deduplicate predictions
-        prediction_dict = {}
-        for class_name, confidence in all_predictions:
-            if class_name in prediction_dict:
-                prediction_dict[class_name] = max(prediction_dict[class_name], confidence)
-            else:
-                prediction_dict[class_name] = confidence
-        
-        # Convert back to list and sort
-        combined_predictions = [(name, conf) for name, conf in prediction_dict.items()]
-        combined_predictions.sort(key=lambda x: x[1], reverse=True)
-        
-        # Categorize predictions
-        categorized = _categorize_predictions(combined_predictions)
-        
-        return categorized
+        return model_predictions
         
     except Exception as e:
         logger.error(f"Error in advanced classification: {e}")
@@ -327,47 +233,37 @@ def _classify_image_simple(image_path: str) -> Dict[str, List[Tuple[str, float]]
             # Check for blue/cyan dominance (water)
             blue_cyan_ratio = np.sum((hsv[:, :, 0] >= 90) & (hsv[:, :, 0] <= 150)) / (hsv.shape[0] * hsv.shape[1])
             if blue_cyan_ratio > 0.2:
-                classifications.append(("water", "water_detected", 0.7))
+                classifications.append(("water", 0.7))
         
         # Check brightness for scene type hints
         brightness = np.mean(img_array)
         if brightness > 180:  # Very bright - likely outdoor with sky
-            classifications.append(("land", "outdoor_bright", 0.6))
+            classifications.append(("outdoor_bright", 0.6))
         elif brightness < 80:  # Very dark - likely indoor
-            classifications.append(("manmade", "indoor_dark", 0.6))
+            classifications.append(("indoor_dark", 0.6))
         
         # Check aspect ratio for scene type
         if aspect_ratio > 1.8:  # Very wide - likely landscape
-            classifications.append(("land", "landscape_wide", 0.5))
+            classifications.append(("landscape_wide", 0.5))
         elif aspect_ratio < 0.6:  # Very tall - likely portrait or building
-            classifications.append(("manmade", "tall_structure", 0.5))
+            classifications.append(("tall_structure", 0.5))
         
         # Check color diversity for scene complexity
         unique_colors = len(np.unique(img_array.reshape(-1, 3), axis=0))
         if unique_colors > 15000:  # Very colorful - likely natural scene
-            classifications.append(("land", "colorful_natural", 0.4))
+            classifications.append(("colorful_natural", 0.4))
         elif unique_colors < 500:  # Very simple - likely manmade
-            classifications.append(("manmade", "simple_manmade", 0.4))
-        
-        # Convert to category-based dictionary
-        result = {}
-        for category, keyword, confidence in classifications:
-            if category not in result:
-                result[category] = []
-            result[category].append((keyword, confidence))
+            classifications.append(("simple_manmade", 0.4))
         
         # If no classifications found, provide a neutral fallback
-        if not result:
-            result = {
-                "land": [("unknown_scene", 0.3)],
-                "manmade": [("unknown_scene", 0.3)]
-            }
+        if not classifications:
+            classifications = [("unknown_scene", 0.3)]
         
-        return result
+        return {"simple_fallback": classifications}
         
     except Exception as e:
         logger.error(f"Error in simple classification: {e}")
-        return {"unknown": [("error", 0.0)]}
+        return {"error": [("error", 0.0)]}
 
 # -----------------------------------------------------------------------------------
 # Subject-Aware Color Detection Functions
@@ -402,14 +298,6 @@ def _extract_salient_colors(image_path: str, num_colors: int = 5) -> List[str]:
         return ["#808080"]  # fallback to gray
 
 # -----------------------------------------------------------------------------------
-# Classification Functions
-# -----------------------------------------------------------------------------------
-
-def _classify_image(image_path: str) -> Dict[str, List[Tuple[str, float]]]:
-    """Classify image using advanced multi-model approach."""
-    return _classify_image_advanced(image_path)
-
-# -----------------------------------------------------------------------------------
 # Core Analysis Routine
 # -----------------------------------------------------------------------------------
 
@@ -424,14 +312,14 @@ def analyse_image(inputs: Dict[str, Any]) -> Union[Dict[str, Any], Dict[str, str
             raise ValueError(f"Image file not found: {image_path}")
         
         # Perform classification
-        classifications = _classify_image(image_path)
+        model_predictions = _classify_image_advanced(image_path)
         
         # Extract salient colors
         salient_colors = _extract_salient_colors(image_path)
         
         # Return results
         return {
-            "classifications": classifications,
+            "model_predictions": model_predictions,
             "salient_colors": salient_colors
         }
         

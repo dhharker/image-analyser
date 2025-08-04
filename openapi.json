@@ -767,9 +767,9 @@
       "MLBasicsAnalysisResult": {
         "type": "object",
         "properties": {
-          "classifications": {
+          "model_predictions": {
             "type": "object",
-            "description": "Image classifications grouped by category with keywords and confidence scores",
+            "description": "Predictions from each model with class names and confidence scores",
             "additionalProperties": {
               "type": "array",
               "items": {
@@ -778,7 +778,7 @@
                 "maxItems": 2,
                 "items": {
                   "oneOf": [
-                    { "type": "string", "description": "Classification keyword" },
+                    { "type": "string", "description": "Class name" },
                     { "type": "number", "minimum": 0, "maximum": 1, "description": "Confidence score (0-1)" }
                   ]
                 }
@@ -795,8 +795,8 @@
             "description": "Most salient colors as hex codes"
           }
         },
-        "required": ["classifications", "salient_colors"],
-        "description": "ML-based image analysis result with classifications and salient colors"
+        "required": ["model_predictions", "salient_colors"],
+        "description": "ML-based image analysis result with model predictions and salient colors"
       },
       "SemanticCategorizerAnalysisResult": {
         "type": "object",

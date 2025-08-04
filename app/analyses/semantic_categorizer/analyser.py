@@ -41,11 +41,11 @@ input_schema: Dict[str, Any] = {
         },
         "ml_basics": {
             "type": "object",
-            "description": "Output from ml_basics analyser containing classifications",
+            "description": "Output from ml_basics analyser containing model predictions",
             "properties": {
-                "classifications": {
+                "model_predictions": {
                     "type": "object",
-                    "description": "Object classifications from ml_basics"
+                    "description": "Model predictions from ml_basics with class names and confidence scores"
                 },
                 "salient_colors": {
                     "type": "array",
@@ -197,11 +197,11 @@ def analyse_image(inputs: Dict[str, Any]) -> Union[Dict[str, Any], Dict[str, str
             except json.JSONDecodeError:
                 raise ValueError("'ml_basics' output is not valid JSON")
         
-        # Extract classifications with better error handling
-        classifications = ml_basics_output.get("classifications", {})
+        # Extract model predictions with better error handling
+        model_predictions = ml_basics_output.get("model_predictions", {})
         
-        if not classifications:
-            logger.warning("No classifications found in ml_basics output")
+        if not model_predictions:
+            logger.warning("No model predictions found in ml_basics output")
             # Return default result with no objects
             return {
                 "category_similarities": {},
@@ -219,14 +219,10 @@ def analyse_image(inputs: Dict[str, Any]) -> Union[Dict[str, Any], Dict[str, str
         # Calculate similarities for each detected object
         category_similarities = {}
         
-        # Process classifications more robustly
-        for category, objects in classifications.items():
-            # if category == "unknown":
-            #     continue  # Skip unknown category
-            
-            # Handle different possible formats of objects
-            if isinstance(objects, list):
-                for item in objects:
+        # Process model predictions from all models
+        for model_name_pred, predictions in model_predictions.items():
+            if isinstance(predictions, list):
+                for item in predictions:
                     if isinstance(item, (list, tuple)) and len(item) >= 1:
                         object_name = str(item[0])
                     elif isinstance(item, str):
@@ -237,13 +233,12 @@ def analyse_image(inputs: Dict[str, Any]) -> Union[Dict[str, Any], Dict[str, str
                     # Calculate similarity scores for this object
                     similarities = _calculate_similarities(model, object_name)
                     
-                    # Store with object name as key
-                    category_similarities[object_name] = similarities
-            elif isinstance(objects, dict):
-                # Handle case where objects might be a dict
-                for object_name, confidence in objects.items():
-                    similarities = _calculate_similarities(model, str(object_name))
-                    category_similarities[str(object_name)] = similarities
+                    # Store with object name as key (use highest confidence if object appears in multiple models)
+                    if object_name in category_similarities:
+                        # Object already processed from another model, skip
+                        continue
+                    else:
+                        category_similarities[object_name] = similarities
         
         # Aggregate scores across all objects
         aggregated_scores = _aggregate_scores(category_similarities)
