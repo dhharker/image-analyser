@@ -1,4 +1,6 @@
 import json
+import os
+import pickle
 from typing import List, Tuple, Union, Dict, Any
 import logging
 
@@ -14,6 +16,151 @@ try:
 except ImportError:
     SENTENCE_TRANSFORMERS_AVAILABLE = False
     logger.warning("Sentence transformers not available, using fallback methods")
+
+# -----------------------------------------------------------------------------------
+# Cache management
+# -----------------------------------------------------------------------------------
+
+class CategoryEmbeddingsCache:
+    """Manages caching of category embeddings for performance optimization."""
+    
+    def __init__(self):
+        self._embeddings = None
+        self._texts = None
+        self._file_path = None
+    
+    def _get_cache_file_path(self):
+        """Get the path for the category embeddings cache file."""
+        if self._file_path is None:
+            # Create cache directory if it doesn't exist
+            cache_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), "cache")
+            os.makedirs(cache_dir, exist_ok=True)
+            self._file_path = os.path.join(cache_dir, "semantic_categorizer_cache.pkl")
+        return self._file_path
+    
+    def clear(self):
+        """Clear the category embeddings cache and remove cache file."""
+        self._embeddings = None
+        self._texts = None
+        
+        # Remove cache file if it exists
+        cache_file = self._get_cache_file_path()
+        if os.path.exists(cache_file):
+            try:
+                os.remove(cache_file)
+                logger.info("Category embeddings cache cleared")
+            except Exception as e:
+                logger.warning(f"Failed to remove cache file: {e}")
+    
+    def load(self):
+        """Load category embeddings from cache file."""
+        if self._embeddings is not None:
+            return self._embeddings, self._texts
+        
+        cache_file = self._get_cache_file_path()
+        if os.path.exists(cache_file):
+            try:
+                with open(cache_file, 'rb') as f:
+                    cached_data = pickle.load(f)
+                    self._embeddings = cached_data.get('embeddings')
+                    self._texts = cached_data.get('texts')
+                    logger.info("Category embeddings loaded from cache")
+                    return self._embeddings, self._texts
+            except Exception as e:
+                logger.warning(f"Failed to load cache: {e}")
+        
+        return None, None
+    
+    def save(self, embeddings, texts):
+        """Save category embeddings to cache file."""
+        self._embeddings = embeddings
+        self._texts = texts
+        
+        cache_file = self._get_cache_file_path()
+        try:
+            with open(cache_file, 'wb') as f:
+                pickle.dump({
+                    'embeddings': embeddings,
+                    'texts': texts
+                }, f)
+            logger.info("Category embeddings saved to cache")
+        except Exception as e:
+            logger.warning(f"Failed to save cache: {e}")
+
+# Global cache instance
+_category_cache = CategoryEmbeddingsCache()
+
+def clear_category_embeddings_cache():
+    """Clear the category embeddings cache and remove cache file."""
+    _category_cache.clear()
+
+def _load_category_embeddings_cache():
+    """Load category embeddings from cache file."""
+    return _category_cache.load()
+
+def _save_category_embeddings_cache(embeddings, texts):
+    """Save category embeddings to cache file."""
+    _category_cache.save(embeddings, texts)
+
+# -----------------------------------------------------------------------------------
+# Constants and configuration
+# -----------------------------------------------------------------------------------
+
+# Category list - defined once to avoid repetition
+CATEGORIES = ["lifeform", "land", "water", "manmade"]
+
+# Default similarity scores for fallback cases
+DEFAULT_SIMILARITIES = {category: 0.25 for category in CATEGORIES}
+
+# Default aggregated scores for empty results
+DEFAULT_AGGREGATED_SCORES = {category: 0.0 for category in CATEGORIES}
+
+def _generate_object_descriptions(object_name: str) -> List[str]:
+    """Generate enhanced text descriptions for an object."""
+    return [
+        object_name,
+        f"a {object_name}",
+        f"the {object_name}",
+        f"this {object_name}",
+        f"an {object_name}" if object_name[0].lower() in 'aeiou' else f"a {object_name}"
+    ]
+
+def _create_category_texts() -> List[Tuple[str, str]]:
+    """Create category descriptions with multiple variations."""
+    category_texts = []
+    for category, descriptions in CATEGORY_DESCRIPTIONS.items():
+        for desc in descriptions:
+            category_texts.append((category, desc))
+    return category_texts
+
+def _calculate_category_similarities(object_embeddings: np.ndarray, 
+                                   category_embeddings: np.ndarray,
+                                   category_texts: List[Tuple[str, str]]) -> Dict[str, float]:
+    """Calculate similarity scores for all categories."""
+    similarities = {}
+    
+    for category in CATEGORIES:
+        category_scores = []
+        for obj_emb in object_embeddings:
+            # Find all category descriptions for this category
+            category_indices = [i for i, (cat, _) in enumerate(category_texts) if cat == category]
+            if category_indices:
+                cat_embs = category_embeddings[category_indices]
+                # Calculate cosine similarity
+                sim_scores = cosine_similarity(obj_emb.reshape(1, -1), cat_embs)[0]
+                category_scores.extend(sim_scores.tolist())
+        
+        # Take the maximum similarity for this category
+        similarities[category] = max(category_scores) if category_scores else 0.0
+    
+    return similarities
+
+def _normalize_similarities(similarities: Dict[str, float]) -> Dict[str, float]:
+    """Normalize similarity scores to sum to 1.0."""
+    total_score = sum(similarities.values())
+    if total_score > 0:
+        return {category: score / total_score for category, score in similarities.items()}
+    return similarities
 
 # -----------------------------------------------------------------------------------
 # Analysis metadata
@@ -145,6 +292,7 @@ DIRECT_MAPPINGS = {
     
     # Land objects
     "mountain": {"lifeform": 0.0, "land": 0.9, "water": 0.0, "manmade": 0.1},
+    "alp": {"lifeform": 0.0, "land": 0.9, "water": 0.0, "manmade": 0.1},
     "hill": {"lifeform": 0.0, "land": 0.9, "water": 0.0, "manmade": 0.1},
     "cliff": {"lifeform": 0.0, "land": 0.8, "water": 0.1, "manmade": 0.1},
     "forest": {"lifeform": 0.2, "land": 0.8, "water": 0.0, "manmade": 0.0},
@@ -165,6 +313,8 @@ DIRECT_MAPPINGS = {
     "dock": {"lifeform": 0.0, "land": 0.1, "water": 0.6, "manmade": 0.3},
     
     # Manmade objects - reduced bias towards manmade
+    "theater curtain": {"lifeform": 0.2, "land": 0.0, "water": 0.1, "manmade": 0.9},
+    "megalith": {"lifeform": 0.1, "land": 0.7, "water": 0.1, "manmade": 0.85},
     "building": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
     "house": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
     "car": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
@@ -225,76 +375,61 @@ def _calculate_similarities_enhanced(model, object_name: str, confidence: float 
     # Check direct mappings first
     object_lower = object_name.lower()
     if object_lower in DIRECT_MAPPINGS:
-        base_scores = DIRECT_MAPPINGS[object_lower].copy()
-        # For direct mappings, we don't apply confidence weighting here
-        # as it will be applied during aggregation
-        return base_scores
+        return DIRECT_MAPPINGS[object_lower].copy()
     
-    try:
-        # Create enhanced text descriptions for better semantic matching
-        object_descriptions = [
-            object_name,
-            f"a {object_name}",
-            f"the {object_name}",
-            f"this {object_name}",
-            f"an {object_name}" if object_name[0].lower() in 'aeiou' else f"a {object_name}"
-        ]
-        
-        # Create category descriptions with multiple variations
-        category_texts = []
-        for category, descriptions in CATEGORY_DESCRIPTIONS.items():
-            for desc in descriptions:
-                category_texts.append((category, desc))
+    # Load cached embeddings if available
+    cached_embeddings, cached_texts = _load_category_embeddings_cache()
+    
+    if cached_embeddings is not None:
+        # Use cached embeddings path
+        object_descriptions = _generate_object_descriptions(object_name)
+        all_texts = object_descriptions + cached_texts
         
         # Combine all texts for embedding
-        all_texts = object_descriptions + [desc for _, desc in category_texts]
         embeddings = model.encode(all_texts)
         
         # Calculate similarities between object descriptions and category descriptions
         object_embeddings = embeddings[:len(object_descriptions)]
         category_embeddings = embeddings[len(object_descriptions):]
         
-        # Calculate average similarity across all object descriptions
-        similarities = {}
-        for category in ["lifeform", "land", "water", "manmade"]:
-            category_scores = []
-            for obj_emb in object_embeddings:
-                # Find all category descriptions for this category
-                category_indices = [i for i, (cat, _) in enumerate(category_texts) if cat == category]
-                if category_indices:
-                    cat_embs = category_embeddings[category_indices]
-                    # Calculate cosine similarity
-                    sim_scores = cosine_similarity(obj_emb.reshape(1, -1), cat_embs)[0]
-                    category_scores.extend(sim_scores.tolist())
+        # Calculate similarities and normalize
+        similarities = _calculate_category_similarities(object_embeddings, category_embeddings, cached_texts)
+        return _normalize_similarities(similarities)
+        
+    else:
+        try:
+            # Use non-cached path
+            object_descriptions = _generate_object_descriptions(object_name)
+            category_texts = _create_category_texts()
             
-            # Take the maximum similarity for this category
-            if category_scores:
-                max_sim = max(category_scores)
-                similarities[category] = max_sim
-            else:
-                similarities[category] = 0.0
-        
-        # Normalize scores to sum to 1.0
-        total_score = sum(similarities.values())
-        if total_score > 0:
-            for category in similarities:
-                similarities[category] /= total_score
-        
-        return similarities
-        
-    except Exception as e:
-        logger.error(f"Error calculating similarities for '{object_name}': {e}")
-        return {"lifeform": 0.25, "land": 0.25, "water": 0.25, "manmade": 0.25}
+            # Combine all texts for embedding
+            all_texts = object_descriptions + [desc for _, desc in category_texts]
+            embeddings = model.encode(all_texts)
+            
+            # Calculate similarities between object descriptions and category descriptions
+            object_embeddings = embeddings[:len(object_descriptions)]
+            category_embeddings = embeddings[len(object_descriptions):]
+            
+            # Save embeddings to cache
+            _save_category_embeddings_cache(category_embeddings, category_texts)
+            
+            # Calculate similarities and normalize
+            similarities = _calculate_category_similarities(object_embeddings, category_embeddings, category_texts)
+            return _normalize_similarities(similarities)
+            
+        except Exception as e:
+            logger.error(f"Error calculating similarities for '{object_name}': {e}")
+            return DEFAULT_SIMILARITIES.copy()
 
 def _aggregate_scores_enhanced(category_similarities: Dict[str, Dict[str, float]], 
                               object_confidences: Dict[str, float]) -> Dict[str, float]:
     """Aggregate similarity scores across all objects with balanced confidence weighting."""
     if not category_similarities:
-        return {"lifeform": 0.0, "land": 0.0, "water": 0.0, "manmade": 0.0}
+        return DEFAULT_AGGREGATED_SCORES.copy()
     
     # Use a more balanced aggregation approach
-    category_scores = {"lifeform": 0.0, "land": 0.0, "water": 0.0, "manmade": 0.0}
-    category_counts = {"lifeform": 0, "land": 0, "water": 0, "manmade": 0}
+    category_scores = {category: 0.0 for category in CATEGORIES}
+    category_counts = {category: 0 for category in CATEGORIES}
     
     # First pass: collect all scores and count contributions
     for object_name, similarities in category_similarities.items():
@@ -310,7 +445,7 @@ def _aggregate_scores_enhanced(category_similarities: Dict[str, Dict[str, float]
     total_objects = len(category_similarities)
     if total_objects > 0:
         # Calculate average contribution per category
-        for category in category_scores:
+        for category in CATEGORIES:
             if category_counts[category] > 0:
                 # Average the scores to reduce bias from high-confidence objects
                 category_scores[category] /= category_counts[category]
@@ -325,17 +460,65 @@ def _aggregate_scores_enhanced(category_similarities: Dict[str, Dict[str, float]
         if category_scores["land"] > 0:
             category_scores["land"] *= 1.15  # Increased from 1.05 to 1.1
     
+    category_scores["life"] *= 0.855
+
     # Normalize to sum to 1.0
-    total_score = sum(category_scores.values())
-    if total_score > 0:
-        for category in category_scores:
-            category_scores[category] /= total_score
-    
-    return category_scores
+    return _normalize_similarities(category_scores)
 
 # -----------------------------------------------------------------------------------
 # Core analysis routine
 # -----------------------------------------------------------------------------------
+
+def _create_default_result(model_name: str = "fallback", available: bool = None) -> Dict[str, Any]:
+    """Create a default result structure."""
+    if available is None:
+        available = SENTENCE_TRANSFORMERS_AVAILABLE
+    
+    return {
+        "category_similarities": {},
+        "aggregated_scores": DEFAULT_AGGREGATED_SCORES.copy(),
+        "model_info": {
+            "model_name": model_name,
+            "available": available
+        }
+    }
+
+def _extract_object_data(item) -> Tuple[str, float]:
+    """Extract object name and confidence from prediction item."""
+    if isinstance(item, (list, tuple)) and len(item) >= 2:
+        return str(item[0]), float(item[1])
+    elif isinstance(item, str):
+        return item, 1.0
+    else:
+        return None, 0.0
+
+def _process_model_predictions(model_predictions: Dict[str, Any], model) -> Tuple[Dict[str, Dict[str, float]], Dict[str, float]]:
+    """Process model predictions and calculate similarities."""
+    category_similarities = {}
+    object_confidences = {}
+    
+    for model_name_pred, predictions in model_predictions.items():
+        if isinstance(predictions, list):
+            for item in predictions:
+                object_name, confidence = _extract_object_data(item)
+                if object_name is None:
+                    continue
+                
+                # Use highest confidence if object appears in multiple models
+                if object_name in object_confidences:
+                    if confidence > object_confidences[object_name]:
+                        object_confidences[object_name] = confidence
+                else:
+                    object_confidences[object_name] = confidence
+                
+                # Calculate similarity scores for this object
+                similarities = _calculate_similarities_enhanced(model, object_name, confidence)
+                
+                # Store with object name as key (use highest confidence if object appears in multiple models)
+                if object_name not in category_similarities:
+                    category_similarities[object_name] = similarities
+    
+    return category_similarities, object_confidences
 
 def analyse_image(inputs: Dict[str, Any]) -> Union[Dict[str, Any], Dict[str, str]]:
     """Perform enhanced semantic categorization of ml_basics output."""
@@ -363,53 +546,14 @@ def analyse_image(inputs: Dict[str, Any]) -> Union[Dict[str, Any], Dict[str, str
         
         if not model_predictions:
             logger.warning("No model predictions found in ml_basics output")
-            # Return default result with no objects
-            return {
-                "category_similarities": {},
-                "aggregated_scores": {"lifeform": 0.0, "land": 0.0, "water": 0.0, "manmade": 0.0},
-                "model_info": {
-                    "model_name": "fallback",
-                    "available": SENTENCE_TRANSFORMERS_AVAILABLE
-                }
-            }
+            return _create_default_result()
         
         # Get model
         model = _get_model()
         model_name = "all-mpnet-base-v2" if model else "fallback"
         
-        # Calculate similarities for each detected object with confidence tracking
-        category_similarities = {}
-        object_confidences = {}
-        
-        # Process model predictions from all models
-        for model_name_pred, predictions in model_predictions.items():
-            if isinstance(predictions, list):
-                for item in predictions:
-                    if isinstance(item, (list, tuple)) and len(item) >= 2:
-                        object_name = str(item[0])
-                        confidence = float(item[1])
-                    elif isinstance(item, str):
-                        object_name = item
-                        confidence = 1.0
-                    else:
-                        continue
-                    
-                    # Use highest confidence if object appears in multiple models
-                    if object_name in object_confidences:
-                        if confidence > object_confidences[object_name]:
-                            object_confidences[object_name] = confidence
-                    else:
-                        object_confidences[object_name] = confidence
-                    
-                    # Calculate similarity scores for this object
-                    similarities = _calculate_similarities_enhanced(model, object_name, confidence)
-                    
-                    # Store with object name as key (use highest confidence if object appears in multiple models)
-                    if object_name in category_similarities:
-                        # Object already processed from another model, skip
-                        continue
-                    else:
-                        category_similarities[object_name] = similarities
+        # Process model predictions and calculate similarities
+        category_similarities, object_confidences = _process_model_predictions(model_predictions, model)
         
         # Aggregate scores across all objects with confidence weighting
         aggregated_scores = _aggregate_scores_enhanced(category_similarities, object_confidences)
@@ -429,12 +573,6 @@ def analyse_image(inputs: Dict[str, Any]) -> Union[Dict[str, Any], Dict[str, str
     except Exception as e:
         logger.error(f"Error in semantic categorization: {e}")
         # Return a more informative error response
-        return {
-            "error": str(e),
-            "category_similarities": {},
-            "aggregated_scores": {"lifeform": 0.0, "land": 0.0, "water": 0.0, "manmade": 0.0},
-            "model_info": {
-                "model_name": "error",
-                "available": False
-            }
-        } 
+        error_result = _create_default_result("error", False)
+        error_result["error"] = str(e)
+        return error_result 

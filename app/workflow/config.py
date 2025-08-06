@@ -15,7 +15,7 @@ class WorkflowConfig:
             # Return default configuration
             return {
                 "workflow": {
-                    "max_cpu_workers": 4,
+                    "max_cpu_workers": 1,
                     "max_gpu_workers": 1,
                     "task_batch_size": 10,
                     "worker_heartbeat_interval": 30,
@@ -61,7 +61,7 @@ class WorkflowConfig:
     
     @property
     def max_cpu_workers(self) -> int:
-        return self.get_workflow_setting("max_cpu_workers", 4)
+        return self.get_workflow_setting("max_cpu_workers", 1)
     
     @property
     def max_gpu_workers(self) -> int:

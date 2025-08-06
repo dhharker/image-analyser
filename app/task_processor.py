@@ -93,14 +93,19 @@ class TaskProcessor:
     # ------------------------------------------------------------------
     # Background execution infrastructure
     # ------------------------------------------------------------------
-
     def _ensure_background_workers(self):
         """Start the executor and dispatcher thread on first use."""
         if TaskProcessor._executor is None:
-            # Limit CPU utilisation to ~50% by using only half the cores
+            
+            # Use workflow configuration for max workers
+            # Don't exceed the total number of cores
+            from app.workflow.config import WorkflowConfig
+            config = WorkflowConfig()
             cpu_cores = os.cpu_count() or 2
+            max_workers = min(config.max_cpu_workers, cpu_cores // 2)
+            
             TaskProcessor._executor = concurrent.futures.ProcessPoolExecutor(
-                max_workers=max(1, cpu_cores // 2),
+                max_workers=max_workers,
                 mp_context=None,  # Use default multiprocessing context
             )
             TaskProcessor._stop_event = threading.Event()
