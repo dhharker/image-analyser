@@ -1,6 +1,7 @@
 import json
 import os
 import pickle
+import shutil
 import time
 from typing import List, Tuple, Union, Dict, Any
 import logging
@@ -8,11 +9,13 @@ import logging
 # Set up logger
 logger = logging.getLogger(__name__)
 
+# Import numpy for type hints
+import numpy as np
+
 # Try to import sentence transformers and torch
 try:
     from sentence_transformers import SentenceTransformer
     from sklearn.metrics.pairwise import cosine_similarity
-    import numpy as np
     import torch
     SENTENCE_TRANSFORMERS_AVAILABLE = True
     TORCH_AVAILABLE = True
@@ -94,9 +97,82 @@ class CategoryEmbeddingsCache:
 # Global cache instance
 _category_cache = CategoryEmbeddingsCache()
 
+class ObjectSimilaritiesCache:
+    """Manages caching of individual object similarity results for performance optimization."""
+    
+    def __init__(self):
+        self._cache_dir = None
+    
+    def _get_cache_dir(self):
+        """Get the path for the object similarities cache directory."""
+        if self._cache_dir is None:
+            # Create cache directory if it doesn't exist
+            cache_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), "cache")
+            os.makedirs(cache_dir, exist_ok=True)
+            self._cache_dir = os.path.join(cache_dir, "object_similarities")
+            os.makedirs(self._cache_dir, exist_ok=True)
+        return self._cache_dir
+    
+    def _get_object_cache_file(self, object_name: str) -> str:
+        """Get the cache file path for a specific object."""
+        # Create a safe filename from the object name
+        safe_name = "".join(c for c in object_name if c.isalnum() or c in (' ', '-', '_')).rstrip()
+        safe_name = safe_name.replace(' ', '_')
+        if not safe_name:
+            safe_name = "unknown_object"
+        
+        cache_dir = self._get_cache_dir()
+        return os.path.join(cache_dir, f"{safe_name}.json")
+    
+    def clear(self):
+        """Clear all object similarity caches and remove cache directory."""
+        cache_dir = self._get_cache_dir()
+        if os.path.exists(cache_dir):
+            try:
+                shutil.rmtree(cache_dir)
+                logger.info("Object similarities cache cleared")
+            except Exception as e:
+                logger.warning(f"Failed to remove object similarities cache directory: {e}")
+    
+    def load(self, object_name: str) -> Dict[str, float]:
+        """Load similarity results for a specific object from cache."""
+        cache_file = self._get_object_cache_file(object_name)
+        if os.path.exists(cache_file):
+            try:
+                with open(cache_file, 'r') as f:
+                    cached_data = json.load(f)
+                    logger.debug(f"Loaded cached similarities for object: {object_name}")
+                    return cached_data
+            except Exception as e:
+                logger.warning(f"Failed to load cache for object '{object_name}': {e}")
+        
+        return None
+    
+    def save(self, object_name: str, similarities: Dict[str, float]):
+        """Save similarity results for a specific object to cache."""
+        cache_file = self._get_object_cache_file(object_name)
+        try:
+            with open(cache_file, 'w') as f:
+                json.dump(similarities, f, indent=2)
+            logger.debug(f"Saved cached similarities for object: {object_name}")
+        except Exception as e:
+            logger.warning(f"Failed to save cache for object '{object_name}': {e}")
+
+# Global object cache instance
+_object_cache = ObjectSimilaritiesCache()
+
 def clear_category_embeddings_cache():
     """Clear the category embeddings cache and remove cache file."""
     _category_cache.clear()
+
+def clear_object_similarities_cache():
+    """Clear the object similarities cache and remove cache directory."""
+    _object_cache.clear()
+
+def clear_semantic_categorizer_cache():
+    """Clear all semantic categorizer caches."""
+    clear_category_embeddings_cache()
+    clear_object_similarities_cache()
 
 def _load_category_embeddings_cache():
     """Load category embeddings from cache file."""
@@ -473,6 +549,12 @@ def _calculate_similarities_enhanced(model, object_name: str, confidence: float 
     if object_lower in DIRECT_MAPPINGS:
         return DIRECT_MAPPINGS[object_lower].copy()
     
+    # Check object cache first
+    cached_result = _object_cache.load(object_name)
+    if cached_result is not None:
+        logger.debug(f"Using cached similarities for object: {object_name}")
+        return cached_result
+    
     # Start performance monitoring
     start_time = time.time()
     
@@ -494,6 +576,9 @@ def _calculate_similarities_enhanced(model, object_name: str, confidence: float 
         # Calculate similarities and normalize
         similarities = _calculate_category_similarities(object_embeddings, category_embeddings, cached_texts)
         result = _normalize_similarities(similarities)
+        
+        # Save result to object cache
+        _object_cache.save(object_name, result)
         
         # Log performance metrics
         processing_time = time.time() - start_time
@@ -527,6 +612,9 @@ def _calculate_similarities_enhanced(model, object_name: str, confidence: float 
             # Calculate similarities and normalize
             similarities = _calculate_category_similarities(object_embeddings, category_embeddings, category_texts)
             result = _normalize_similarities(similarities)
+            
+            # Save result to object cache
+            _object_cache.save(object_name, result)
             
             # Log performance metrics
             processing_time = time.time() - start_time
@@ -643,6 +731,9 @@ def _process_model_predictions(model_predictions: Dict[str, Any], model) -> Tupl
                 else:
                     object_confidences[object_name] = confidence
                 
+                if object_confidences[object_name] < 0.01:
+                    continue
+
                 # Calculate similarity scores for this object
                 similarities = _calculate_similarities_enhanced(model, object_name, confidence)
                 

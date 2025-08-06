@@ -23,9 +23,11 @@ async def lifespan(app: FastAPI):
     try:
         from app.analyses.semantic_categorizer.analyser import clear_category_embeddings_cache
         clear_category_embeddings_cache()
-        logging.info("Semantic categorizer cache cleared on startup")
+        from app.analyses.semantic_categorizer.analyser import clear_semantic_categorizer_cache
+        clear_semantic_categorizer_cache()
+        logging.info("Caches cleared on startup")
     except Exception as e:
-        logging.warning(f"Failed to clear semantic categorizer cache: {e}")
+        logging.warning(f"Failed to clear cache: {e}")
     
     try:
         from app.database_populator import auto_populate_if_enabled
