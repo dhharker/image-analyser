@@ -1,21 +1,25 @@
 import json
 import os
 import pickle
+import time
 from typing import List, Tuple, Union, Dict, Any
 import logging
 
 # Set up logger
 logger = logging.getLogger(__name__)
 
-# Try to import sentence transformers
+# Try to import sentence transformers and torch
 try:
     from sentence_transformers import SentenceTransformer
     from sklearn.metrics.pairwise import cosine_similarity
     import numpy as np
+    import torch
     SENTENCE_TRANSFORMERS_AVAILABLE = True
+    TORCH_AVAILABLE = True
 except ImportError:
     SENTENCE_TRANSFORMERS_AVAILABLE = False
-    logger.warning("Sentence transformers not available, using fallback methods")
+    TORCH_AVAILABLE = False
+    logger.warning("Sentence transformers or torch not available, using fallback methods")
 
 # -----------------------------------------------------------------------------------
 # Cache management
@@ -115,14 +119,45 @@ DEFAULT_SIMILARITIES = {category: 0.25 for category in CATEGORIES}
 # Default aggregated scores for empty results
 DEFAULT_AGGREGATED_SCORES = {category: 0.0 for category in CATEGORIES}
 
+def _filter_capitalized_words(object_name: str) -> str:
+    """Remove words with too many capitalized or non-letter characters."""
+    import math
+    
+    def should_remove_word(word: str) -> bool:
+        """Check if a word should be removed based on character analysis."""
+        if not word:
+            return False
+        
+        # Count characters that are either capitalized or non-letter
+        special_chars = sum(1 for char in word if char.isupper() or not char.isalpha())
+        
+        # Calculate threshold: floor(length / 2) + 1
+        # This makes it more aggressive at removing words
+        threshold = math.floor(len(word) / 2) + 1
+        
+        # Remove if more than 0 but <= threshold characters are special
+        return 0 < special_chars <= threshold
+    
+    words = object_name.split()
+    filtered_words = [word for word in words if not should_remove_word(word)]
+    
+    # If no words remain, return the original
+    if not filtered_words:
+        return object_name
+    
+    return ' '.join(filtered_words)
+
 def _generate_object_descriptions(object_name: str) -> List[str]:
     """Generate enhanced text descriptions for an object."""
+    # Filter out capitalized words to prevent skewing
+    filtered_name = _filter_capitalized_words(object_name)
+    
     return [
-        object_name,
-        f"a {object_name}",
-        f"the {object_name}",
-        f"this {object_name}",
-        f"an {object_name}" if object_name[0].lower() in 'aeiou' else f"a {object_name}"
+        filtered_name,
+        f"a {filtered_name}",
+        f"the {filtered_name}",
+        f"this {filtered_name}",
+        f"an {filtered_name}" if filtered_name[0].lower() in 'aeiou' else f"a {filtered_name}"
     ]
 
 def _create_category_texts() -> List[Tuple[str, str]]:
@@ -150,8 +185,15 @@ def _calculate_category_similarities(object_embeddings: np.ndarray,
                 sim_scores = cosine_similarity(obj_emb.reshape(1, -1), cat_embs)[0]
                 category_scores.extend(sim_scores.tolist())
         
-        # Take the maximum similarity for this category
-        similarities[category] = max(category_scores) if category_scores else 0.0
+        # Take the root-mean-squared similarity for this category
+        # similarities[category] = max(category_scores) if category_scores else 0.0
+        if category_scores:
+            # Calculate RMS: sqrt(sum(scores^2) / count)
+            squared_scores = [score ** 2 for score in category_scores]
+            mean_squared = sum(squared_scores) / len(category_scores)
+            similarities[category] = mean_squared ** 0.5
+        else:
+            similarities[category] = 0.0
     
     return similarities
 
@@ -161,6 +203,47 @@ def _normalize_similarities(similarities: Dict[str, float]) -> Dict[str, float]:
     if total_score > 0:
         return {category: score / total_score for category, score in similarities.items()}
     return similarities
+
+def _get_gpu_memory_info():
+    """Get GPU memory information if available."""
+    if TORCH_AVAILABLE and torch.cuda.is_available():
+        allocated = torch.cuda.memory_allocated() / 1e6
+        reserved = torch.cuda.memory_reserved() / 1e6
+        total = torch.cuda.get_device_properties(0).total_memory / 1e6
+        return {
+            'allocated_mb': allocated,
+            'reserved_mb': reserved,
+            'total_mb': total,
+            'utilization_percent': (allocated / total) * 100 if total > 0 else 0
+        }
+    return None
+
+def _clear_gpu_cache():
+    """Clear GPU cache to free memory."""
+    if TORCH_AVAILABLE and torch.cuda.is_available():
+        torch.cuda.empty_cache()
+        logger.debug("GPU cache cleared")
+
+def _check_gpu_status():
+    """Check and log GPU status."""
+    if not TORCH_AVAILABLE:
+        logger.info("PyTorch not available")
+        return False
+    
+    if not torch.cuda.is_available():
+        logger.info("CUDA not available")
+        return False
+    
+    device_count = torch.cuda.device_count()
+    current_device = torch.cuda.current_device()
+    device_name = torch.cuda.get_device_name(current_device)
+    total_memory = torch.cuda.get_device_properties(current_device).total_memory / 1e9
+    
+    logger.info(f"GPU available: {device_name}")
+    logger.info(f"GPU memory: {total_memory:.1f} GB")
+    logger.info(f"CUDA version: {torch.version.cuda}")
+    
+    return True
 
 # -----------------------------------------------------------------------------------
 # Analysis metadata
@@ -251,27 +334,27 @@ dependencies: List[str] = ["ml_basics"]
 # Enhanced category definitions and model setup
 # -----------------------------------------------------------------------------------
 
-# Improved category descriptions with multiple variations for better semantic matching
+# Focused category descriptions with minimal overlap for better semantic distinction
 CATEGORY_DESCRIPTIONS = {
     "lifeform": [
-        "living organisms, animals, humans, people, mammals, birds, fish, insects, reptiles, amphibians, plants, trees, flowers, wildlife, creatures, beings, life forms, biological entities",
-        "living things, creatures, animals, people, wildlife, flora, fauna, living beings, biological organisms",
-        "animals, humans, birds, fish, mammals, insects, plants, living creatures, wildlife, biological life"
+        "animals, humans, mammals, birds, fish, insects, reptiles, amphibians, plants, trees, flowers, mammals",
+        "living organisms, people, creatures, flora, fauna, living beings",
+        "biological life, living things, wildlife, livestock, living creatures"
     ],
     "land": [
-        "terrestrial environments, landscapes, mountains, hills, forests, deserts, plains, terrain, ground, earth, soil, natural land features, geological formations, landforms, countryside, rural areas",
-        "landscapes, mountains, forests, deserts, terrain, natural land, geological features, countryside, rural environments",
-        "mountains, hills, forests, deserts, plains, terrain, natural landscapes, geological formations, land features"
+        "mountains, hills, forests, deserts, plains, terrain, geological formations, landforms",
+        "landscapes, natural land, countryside, rural areas, earth, soil",
+        "terrestrial environments, natural landscapes, ground, geological features"
     ],
     "water": [
-        "bodies of water, lakes, rivers, oceans, seas, streams, ponds, water features, aquatic environments, water bodies, marine environments, water surfaces, liquid water, water areas",
-        "lakes, rivers, oceans, seas, water bodies, aquatic environments, water features, marine areas",
-        "water bodies, lakes, rivers, oceans, seas, streams, ponds, aquatic environments, water features"
+        "lakes, rivers, oceans, seas, streams, ponds, water bodies, aquatic environments, coral reefs",
+        "water features, marine environments, water surfaces, liquid water",
+        "bodies of water, water areas, marine areas, aquatic features, scuba divers"
     ],
     "manmade": [
-        "man-made structures, buildings, vehicles, technology, artificial objects, manufactured items, architecture, roads, bridges, infrastructure, construction, human-made objects, industrial structures, urban development",
-        "buildings, vehicles, technology, artificial structures, manufactured items, architecture, infrastructure, human-made objects",
-        "man-made objects, buildings, vehicles, technology, artificial structures, manufactured items, architecture, infrastructure"
+        "buildings, houses, roofs, vehicles, technology, artificial objects, manufactured items, architecture, roads, bridges, towers, beacons, breakwaters",
+        "man-made structures, construction, human-made objects, industrial structures, urban development",
+        "artificial structures, infrastructure, human-made items, manufactured objects"
     ]
 }
 
@@ -347,19 +430,32 @@ DIRECT_MAPPINGS = {
 }
 
 def _get_model():
-    """Get or initialize the sentence transformer model."""
+    """Get or initialize the sentence transformer model with GPU support."""
     if not SENTENCE_TRANSFORMERS_AVAILABLE:
         return None
+    
+    # Check GPU status
+    gpu_available = _check_gpu_status()
+    
+    # Determine device
+    if gpu_available:
+        device = torch.device('cuda')
+    else:
+        device = torch.device('cpu')
     
     try:
         # Use a more powerful model for better semantic understanding
         model = SentenceTransformer('all-mpnet-base-v2')
+        model = model.to(device)
+        logger.info(f"Model loaded on device: {device}")
         return model
     except Exception as e:
         logger.error(f"Error loading sentence transformer model: {e}")
         # Fallback to the lighter model
         try:
             model = SentenceTransformer('all-MiniLM-L6-v2')
+            model = model.to(device)
+            logger.info(f"Fallback model loaded on device: {device}")
             return model
         except Exception as e2:
             logger.error(f"Error loading fallback model: {e2}")
@@ -376,6 +472,9 @@ def _calculate_similarities_enhanced(model, object_name: str, confidence: float 
     object_lower = object_name.lower()
     if object_lower in DIRECT_MAPPINGS:
         return DIRECT_MAPPINGS[object_lower].copy()
+    
+    # Start performance monitoring
+    start_time = time.time()
     
     # Load cached embeddings if available
     cached_embeddings, cached_texts = _load_category_embeddings_cache()
@@ -394,7 +493,19 @@ def _calculate_similarities_enhanced(model, object_name: str, confidence: float 
         
         # Calculate similarities and normalize
         similarities = _calculate_category_similarities(object_embeddings, category_embeddings, cached_texts)
-        return _normalize_similarities(similarities)
+        result = _normalize_similarities(similarities)
+        
+        # Log performance metrics
+        processing_time = time.time() - start_time
+        logger.debug(f"Embedding generation took {processing_time:.3f}s for {len(all_texts)} texts")
+        
+        # Log GPU memory usage if available
+        if TORCH_AVAILABLE and torch.cuda.is_available():
+            gpu_memory_allocated = torch.cuda.memory_allocated() / 1e6
+            gpu_memory_reserved = torch.cuda.memory_reserved() / 1e6
+            logger.debug(f"GPU memory: {gpu_memory_allocated:.1f}MB allocated, {gpu_memory_reserved:.1f}MB reserved")
+        
+        return result
         
     else:
         try:
@@ -415,7 +526,19 @@ def _calculate_similarities_enhanced(model, object_name: str, confidence: float 
             
             # Calculate similarities and normalize
             similarities = _calculate_category_similarities(object_embeddings, category_embeddings, category_texts)
-            return _normalize_similarities(similarities)
+            result = _normalize_similarities(similarities)
+            
+            # Log performance metrics
+            processing_time = time.time() - start_time
+            logger.debug(f"Embedding generation took {processing_time:.3f}s for {len(all_texts)} texts")
+            
+            # Log GPU memory usage if available
+            if TORCH_AVAILABLE and torch.cuda.is_available():
+                gpu_memory_allocated = torch.cuda.memory_allocated() / 1e6
+                gpu_memory_reserved = torch.cuda.memory_reserved() / 1e6
+                logger.debug(f"GPU memory: {gpu_memory_allocated:.1f}MB allocated, {gpu_memory_reserved:.1f}MB reserved")
+            
+            return result
             
         except Exception as e:
             logger.error(f"Error calculating similarities for '{object_name}': {e}")
@@ -460,7 +583,7 @@ def _aggregate_scores_enhanced(category_similarities: Dict[str, Dict[str, float]
         if category_scores["land"] > 0:
             category_scores["land"] *= 1.15  # Increased from 1.05 to 1.1
     
-    category_scores["life"] *= 0.855
+    # category_scores["lifeform"] *= 0.8
 
     # Normalize to sum to 1.0
     return _normalize_similarities(category_scores)
@@ -474,13 +597,22 @@ def _create_default_result(model_name: str = "fallback", available: bool = None)
     if available is None:
         available = SENTENCE_TRANSFORMERS_AVAILABLE
     
+    # Get GPU information
+    gpu_info = _get_gpu_memory_info()
+    
+    model_info = {
+        "model_name": model_name,
+        "available": available,
+        "device": "cuda" if TORCH_AVAILABLE and torch.cuda.is_available() else "cpu"
+    }
+    
+    if gpu_info:
+        model_info["gpu_memory"] = gpu_info
+    
     return {
         "category_similarities": {},
         "aggregated_scores": DEFAULT_AGGREGATED_SCORES.copy(),
-        "model_info": {
-            "model_name": model_name,
-            "available": available
-        }
+        "model_info": model_info
     }
 
 def _extract_object_data(item) -> Tuple[str, float]:
