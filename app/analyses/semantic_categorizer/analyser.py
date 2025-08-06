@@ -129,10 +129,26 @@ class ObjectSimilaritiesCache:
         cache_dir = self._get_cache_dir()
         if os.path.exists(cache_dir):
             try:
-                shutil.rmtree(cache_dir)
+                # Remove all files in the directory first
+                for filename in os.listdir(cache_dir):
+                    file_path = os.path.join(cache_dir, filename)
+                    if os.path.isfile(file_path):
+                        os.remove(file_path)
+                
+                # Then remove the directory itself
+                os.rmdir(cache_dir)
                 logger.info("Object similarities cache cleared")
             except Exception as e:
                 logger.warning(f"Failed to remove object similarities cache directory: {e}")
+                # Try alternative approach - just remove files
+                try:
+                    for filename in os.listdir(cache_dir):
+                        file_path = os.path.join(cache_dir, filename)
+                        if os.path.isfile(file_path):
+                            os.remove(file_path)
+                    logger.info("Object similarities cache files cleared (directory remains)")
+                except Exception as e2:
+                    logger.error(f"Failed to clear object similarities cache files: {e2}")
     
     def load(self, object_name: str) -> Dict[str, float]:
         """Load similarity results for a specific object from cache."""
@@ -150,8 +166,16 @@ class ObjectSimilaritiesCache:
     
     def save(self, object_name: str, similarities: Dict[str, float]):
         """Save similarity results for a specific object to cache."""
-        cache_file = self._get_object_cache_file(object_name)
         try:
+            # Ensure cache directory exists
+            cache_dir = self._get_cache_dir()
+            # Double-check directory exists right before writing
+            os.makedirs(cache_dir, exist_ok=True)
+            
+            cache_file = self._get_object_cache_file(object_name)
+            # Ensure parent directory exists for the specific file
+            os.makedirs(os.path.dirname(cache_file), exist_ok=True)
+            
             with open(cache_file, 'w') as f:
                 json.dump(similarities, f, indent=2)
             logger.debug(f"Saved cached similarities for object: {object_name}")
@@ -161,6 +185,245 @@ class ObjectSimilaritiesCache:
 # Global object cache instance
 _object_cache = ObjectSimilaritiesCache()
 
+class BiasCalibrator:
+    """Manages bias calibration using baseline measurements to mitigate systematic bias."""
+    
+    def __init__(self):
+        self._baseline_scores = None
+        self._baseline_average = None
+        self._file_path = None
+    
+    def _get_cache_file_path(self):
+        """Get the path for the bias calibration cache file."""
+        if self._file_path is None:
+            # Create cache directory if it doesn't exist
+            cache_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), "cache")
+            os.makedirs(cache_dir, exist_ok=True)
+            self._file_path = os.path.join(cache_dir, "bias_calibration_cache.pkl")
+        return self._file_path
+    
+    def clear(self):
+        """Clear the bias calibration cache and remove cache file."""
+        self._baseline_scores = None
+        self._baseline_average = None
+        
+        # Remove cache file if it exists
+        cache_file = self._get_cache_file_path()
+        if os.path.exists(cache_file):
+            try:
+                os.remove(cache_file)
+            except Exception as e:
+                logger.warning(f"Failed to remove bias calibration cache file: {e}")
+    
+    def load(self):
+        """Load bias calibration data from cache file."""
+        if self._baseline_scores is not None:
+            return self._baseline_scores, self._baseline_average
+        
+        cache_file = self._get_cache_file_path()
+        if os.path.exists(cache_file):
+            try:
+                with open(cache_file, 'rb') as f:
+                    cached_data = pickle.load(f)
+                    self._baseline_scores = cached_data.get('baseline_scores')
+                    self._baseline_average = cached_data.get('baseline_average')
+                    return self._baseline_scores, self._baseline_average
+            except Exception as e:
+                logger.warning(f"Failed to load bias calibration cache: {e}")
+        
+        return None, None
+    
+    def save(self, baseline_scores, baseline_average):
+        """Save bias calibration data to cache file."""
+        self._baseline_scores = baseline_scores
+        self._baseline_average = baseline_average
+        
+        cache_file = self._get_cache_file_path()
+        try:
+            with open(cache_file, 'wb') as f:
+                pickle.dump({
+                    'baseline_scores': baseline_scores,
+                    'baseline_average': baseline_average
+                }, f)
+        except Exception as e:
+            logger.warning(f"Failed to save bias calibration cache: {e}")
+    
+    def _calculate_baseline(self, model):
+        """Calculate baseline scores using neutral inputs to establish bias characteristics."""
+        baseline_inputs = ["00000000", "placeholder", "unknown"]
+        baseline_results = []
+        
+        for baseline_input in baseline_inputs:
+            # Use raw similarity calculation without bias calibration to avoid recursion
+            similarities = self._calculate_similarities_raw(model, baseline_input, 1.0)
+            baseline_results.append(similarities)
+        
+        # Average across baseline inputs
+        baseline_scores = {}
+        for category in CATEGORIES:
+            scores = [result[category] for result in baseline_results]
+            baseline_scores[category] = sum(scores) / len(scores)
+        
+        # Calculate target average (25% for each category)
+        baseline_average = 1.0 / len(CATEGORIES)
+        
+        return baseline_scores, baseline_average
+    
+    def _calculate_similarities_raw(self, model, object_name: str, confidence: float = 1.0) -> Dict[str, float]:
+        """Calculate raw similarity scores without bias calibration (for baseline calculation)."""
+        if model is None:
+            logger.critical("Sentence transformer model is not available. Exiting application.")
+            import sys
+            sys.exit("Fatal error: Sentence transformer model is required but not available.")
+        
+        # Check direct mappings first
+        object_lower = object_name.lower()
+        if object_lower in DIRECT_MAPPINGS:
+            return DIRECT_MAPPINGS[object_lower].copy()
+        
+        # Check object cache first (but don't apply bias calibration to cached results)
+        cached_result = _object_cache.load(object_name)
+        if cached_result is not None:
+            logger.debug(f"Using cached similarities for object: {object_name}")
+            return cached_result
+        
+        # Start performance monitoring
+        start_time = time.time()
+        
+        # Load cached embeddings if available
+        cached_embeddings, cached_texts = _load_category_embeddings_cache()
+        
+        if cached_embeddings is not None:
+            # Use cached embeddings path
+            object_descriptions = _generate_object_descriptions(object_name)
+            all_texts = object_descriptions + cached_texts
+            
+            # Combine all texts for embedding
+            embeddings = model.encode(all_texts)
+            
+            # Calculate similarities between object descriptions and category descriptions
+            object_embeddings = embeddings[:len(object_descriptions)]
+            category_embeddings = embeddings[len(object_descriptions):]
+            
+            # Calculate similarities and normalize
+            similarities = _calculate_category_similarities(object_embeddings, category_embeddings, cached_texts)
+            result = _normalize_similarities(similarities)
+            
+            # Save result to object cache (without bias calibration)
+            _object_cache.save(object_name, result)
+            
+            # Log performance metrics
+            processing_time = time.time() - start_time
+            logger.debug(f"Embedding generation took {processing_time:.3f}s for {len(all_texts)} texts")
+            
+            # Log GPU memory usage if available
+            if TORCH_AVAILABLE and torch.cuda.is_available():
+                gpu_memory_allocated = torch.cuda.memory_allocated() / 1e6
+                gpu_memory_reserved = torch.cuda.memory_reserved() / 1e6
+                logger.debug(f"GPU memory: {gpu_memory_allocated:.1f}MB allocated, {gpu_memory_reserved:.1f}MB reserved")
+            
+            return result
+            
+        else:
+            try:
+                # Use non-cached path
+                object_descriptions = _generate_object_descriptions(object_name)
+                category_texts = _create_category_texts()
+                
+                # Combine all texts for embedding
+                all_texts = object_descriptions + [desc for _, desc in category_texts]
+                embeddings = model.encode(all_texts)
+                
+                # Calculate similarities between object descriptions and category descriptions
+                object_embeddings = embeddings[:len(object_descriptions)]
+                category_embeddings = embeddings[len(object_descriptions):]
+                
+                # Save embeddings to cache
+                _save_category_embeddings_cache(category_embeddings, category_texts)
+                
+                # Calculate similarities and normalize
+                similarities = _calculate_category_similarities(object_embeddings, category_embeddings, category_texts)
+                result = _normalize_similarities(similarities)
+                
+                # Save result to object cache (without bias calibration)
+                _object_cache.save(object_name, result)
+                
+                # Log performance metrics
+                processing_time = time.time() - start_time
+                logger.debug(f"Embedding generation took {processing_time:.3f}s for {len(all_texts)} texts")
+                
+                # Log GPU memory usage if available
+                if TORCH_AVAILABLE and torch.cuda.is_available():
+                    gpu_memory_allocated = torch.cuda.memory_allocated() / 1e6
+                    gpu_memory_reserved = torch.cuda.memory_reserved() / 1e6
+                    logger.debug(f"GPU memory: {gpu_memory_allocated:.1f}MB allocated, {gpu_memory_reserved:.1f}MB reserved")
+                
+                return result
+                
+            except Exception as e:
+                logger.critical(f"Fatal error calculating similarities for '{object_name}': {e}")
+                import sys
+                sys.exit(f"Fatal error calculating similarities for '{object_name}': {e}")
+    
+    def get_calibration_data(self, model):
+        """Get or calculate bias calibration data."""
+        baseline_scores, baseline_average = self.load()
+        
+        if baseline_scores is None:
+            # Calculate and cache baseline data
+            baseline_scores, baseline_average = self._calculate_baseline(model)
+            self.save(baseline_scores, baseline_average)
+        
+        return baseline_scores, baseline_average
+    
+    def calibrate_scores(self, scores: Dict[str, float], model) -> Dict[str, float]:
+        """Apply sophisticated bias calibration with category-specific scaling factors."""
+        baseline_scores, baseline_average = self.get_calibration_data(model)
+        
+        if baseline_average == 0:
+            return scores  # Avoid division by zero
+        
+        calibrated_scores = {}
+        
+        for category, score in scores.items():
+            baseline_score = baseline_scores.get(category, baseline_average)
+            
+            if baseline_score <= 0:
+                # Fallback to simple scaling if baseline is invalid
+                calibrated_scores[category] = score
+                continue
+            
+            # Calculate category-specific scaling factors
+            # For scores below baseline: scale to map baseline to target average
+            # For scores above baseline: scale more aggressively to reach 100%
+            if score <= baseline_score:
+                # Below baseline: scale to normalize baseline to target average
+                below_scaling = baseline_average / baseline_score
+                calibrated_scores[category] = score * below_scaling
+            else:
+                # Above baseline: scale to map the remaining range (baseline to 1.0) 
+                # to the remaining target range (baseline_average to 1.0)
+                remaining_input_range = 1.0 - baseline_score
+                remaining_target_range = 1.0 - baseline_average
+                
+                if remaining_input_range > 0:
+                    above_scaling = remaining_target_range / remaining_input_range
+                    # Map score from baseline to 1.0 range to target range
+                    mapped_score = baseline_average + (score - baseline_score) * above_scaling
+                    calibrated_scores[category] = mapped_score
+                else:
+                    # Fallback if baseline is 1.0
+                    calibrated_scores[category] = score
+        
+        # Ensure all scores are bounded between 0 and 1
+        for category in calibrated_scores:
+            calibrated_scores[category] = max(0.0, min(1.0, calibrated_scores[category]))
+        
+        return calibrated_scores
+
+# Global bias calibrator instance
+_bias_calibrator = BiasCalibrator()
+
 def clear_category_embeddings_cache():
     """Clear the category embeddings cache and remove cache file."""
     _category_cache.clear()
@@ -168,11 +431,50 @@ def clear_category_embeddings_cache():
 def clear_object_similarities_cache():
     """Clear the object similarities cache and remove cache directory."""
     _object_cache.clear()
+    
+    # Ensure the cache directory is properly recreated after clearing
+    try:
+        cache_dir = _object_cache._get_cache_dir()
+        if not os.path.exists(cache_dir):
+            os.makedirs(cache_dir, exist_ok=True)
+            logger.info("Object similarities cache directory recreated")
+    except Exception as e:
+        logger.error(f"Failed to recreate object similarities cache directory: {e}")
+
+def clear_bias_calibration_cache():
+    """Clear the bias calibration cache and remove cache file."""
+    _bias_calibrator.clear()
 
 def clear_semantic_categorizer_cache():
     """Clear all semantic categorizer caches."""
     clear_category_embeddings_cache()
     clear_object_similarities_cache()
+    clear_bias_calibration_cache()
+
+def verify_cache_clearing_complete():
+    """Verify that cache clearing is complete and directories are ready for use."""
+    try:
+        # Verify object similarities cache directory exists and is writable
+        cache_dir = _object_cache._get_cache_dir()
+        if not os.path.exists(cache_dir):
+            os.makedirs(cache_dir, exist_ok=True)
+            logger.info("Object similarities cache directory verified and created")
+        
+        # Test write access
+        test_file = os.path.join(cache_dir, ".test_write")
+        try:
+            with open(test_file, 'w') as f:
+                f.write("test")
+            os.remove(test_file)
+            logger.info("Object similarities cache directory is writable")
+        except Exception as e:
+            logger.error(f"Object similarities cache directory is not writable: {e}")
+            return False
+        
+        return True
+    except Exception as e:
+        logger.error(f"Failed to verify cache clearing: {e}")
+        return False
 
 def _load_category_embeddings_cache():
     """Load category embeddings from cache file."""
@@ -438,28 +740,66 @@ dependencies: List[str] = ["ml_basics"]
 
 CATEGORY_DESCRIPTIONS = {
     "lifeform": [
-        "animals, mammals, birds, fish, insects, reptiles, amphibians, mammals, wildlife, wild animals",
-        "livestock, zoo animals, pets, farm animals, domestic animals, animals in captivity"
+        "animal", "human", "bird", "fish", "mammal", "reptile", "insect", "pet", "wildlife", "creature",
+        "person", "people", "man", "woman", "child", "baby", "dog", "cat", "horse", "cow", "sheep", "pig",
+        "chicken", "duck", "goose", "turkey", "eagle", "hawk", "owl", "sparrow", "robin", "cardinal",
+        "shark", "whale", "dolphin", "tuna", "salmon", "trout", "bass", "crab", "lobster", "shrimp",
+        "elephant", "lion", "tiger", "bear", "wolf", "fox", "deer", "moose", "elk", "buffalo",
+        "snake", "lizard", "turtle", "crocodile", "alligator", "frog", "toad", "salamander",
+        "bee", "wasp", "ant", "butterfly", "moth", "dragonfly", "spider", "scorpion", "centipede",
+        "monkey", "gorilla", "chimpanzee", "orangutan", "lemur", "giraffe", "zebra", "rhinoceros",
+        "penguin", "seal", "sea lion", "otter", "beaver", "raccoon", "skunk", "opossum",
+        "rabbit", "squirrel", "chipmunk", "mouse", "rat", "hamster", "guinea pig", "ferret",
+        "parrot", "macaw", "cockatoo", "finch", "canary", "budgie", "lovebird", "cockatiel",
+        "goldfish", "betta", "guppy", "tetra", "angelfish", "discus", "koi", "carp",
+        "hamster", "gerbil", "chinchilla", "hedgehog", "sugar glider", "ferret", "rabbit"
     ],
     "land": [
-        "mountains, volcanoes, alps, hills, forests, deserts, plains, terrain, geological formations, landforms",
-        "landscapes, natural land, countryside, rural areas, earth, soil",
-        "terrestrial environments, natural landscapes, ground, geological features",
-        "waterfalls, beaches, sandbars, marshes, swamps, bogs"
+        "mountain", "forest", "desert", "hill", "cliff", "terrain", "landscape", "ground", "soil", "rock",
+        "peak", "summit", "ridge", "valley", "canyon", "gorge", "plateau", "mesa", "butte", "volcano",
+        "woodland", "grove", "thicket", "jungle", "rainforest", "savanna", "grassland", "prairie", "meadow",
+        "sand dune", "oasis", "cactus", "palm tree", "pine tree", "oak tree", "maple tree", "birch tree",
+        "boulder", "stone", "pebble", "gravel", "sand", "dirt", "mud", "clay", "limestone", "granite",
+        "field", "farmland", "orchard", "vineyard", "garden", "park", "lawn", "grass", "weeds", "flowers",
+        "path", "trail", "road", "street", "highway", "bridge", "tunnel", "overpass", "intersection",
+        "building", "house", "barn", "shed", "garage", "fence", "wall", "gate", "door", "window",
+        "city", "town", "village", "neighborhood", "downtown", "suburb", "industrial area", "parking lot",
+        "playground", "sports field", "tennis court", "basketball court", "swimming pool", "golf course",
+        "cemetery", "graveyard", "memorial", "statue", "monument", "fountain", "bench", "lamp post"
     ],
     "water": [
-        "lakes, rivers, oceans, seas, streams, ponds, water bodies, aquatic environments, coral reefs",
-        "water features, marine environments, water surfaces, liquid water",
-        "bodies of water, water areas, marine areas, aquatic features, scuba divers"
+        "lake", "river", "ocean", "sea", "stream", "pond", "water", "wave", "aquatic", "wetland",
+        "bay", "gulf", "harbor", "port", "marina", "dock", "pier", "wharf", "beach", "shore",
+        "coast", "coastline", "shoreline", "tide", "current", "surf", "breaker", "ripple", "splash",
+        "waterfall", "cascade", "rapids", "whitewater", "eddy", "whirlpool", "spring", "well",
+        "swamp", "marsh", "bog", "fen", "mangrove", "estuary", "delta", "floodplain", "reservoir",
+        "dam", "lock", "canal", "aqueduct", "irrigation", "drainage", "sewer", "pipe", "fountain",
+        "pool", "hot tub", "jacuzzi", "sauna", "steam room", "shower", "bathtub", "sink", "faucet",
+        "ice", "snow", "glacier", "iceberg", "frost", "dew", "rain", "storm", "hurricane", "tsunami",
+        "flood", "drought", "water level", "depth", "shallow", "deep", "clear", "muddy", "blue", "green",
+        "saltwater", "freshwater", "brackish", "mineral water", "spring water", "tap water", "distilled"
     ],
     "manmade": [
-        "towers, beacons, obelisks, monuments, megaliths, tombs, gates, arches, domes",
-        "churches, houses, barns, offices, shops",
-        "roads, bridges, canals, pylons, dykes, platforms",
-        "engineering, manmade srtuctures, infrastructure",
-        "artworks, architecture, cathedrals",
-        "cars, boats, buses, trains, trams, bicycles, gliders, planes, helicopters",
-        "rockets, satellites, space stations, space shuttles, space capsules, space probes, space telescopes, space observatories, space stations, space shuttles, space capsules, space probes, space telescopes, space observatories"
+        "building", "house", "tower", "bridge", "road", "car", "machine", "structure", "vehicle", "architecture",
+        "skyscraper", "office building", "apartment", "condo", "mansion", "cottage", "cabin", "hut", "shack",
+        "church", "temple", "mosque", "synagogue", "cathedral", "chapel", "monastery", "convent",
+        "school", "university", "college", "library", "museum", "theater", "cinema", "stadium", "arena",
+        "hospital", "clinic", "pharmacy", "doctor office", "dentist", "veterinary", "emergency room",
+        "restaurant", "cafe", "bar", "pub", "hotel", "motel", "inn", "resort", "spa", "gym",
+        "store", "shop", "market", "mall", "supermarket", "gas station", "bank", "post office",
+        "factory", "warehouse", "plant", "refinery", "power plant", "windmill", "solar panel", "antenna",
+        "car", "truck", "bus", "train", "airplane", "helicopter", "boat", "ship", "yacht", "motorcycle",
+        "bicycle", "scooter", "skateboard", "rollerblade", "wheelchair", "stroller", "cart", "trolley",
+        "furniture", "chair", "table", "bed", "sofa", "desk", "cabinet", "shelf", "mirror", "lamp",
+        "appliance", "refrigerator", "stove", "microwave", "dishwasher", "washing machine", "dryer",
+        "computer", "laptop", "phone", "tablet", "television", "radio", "speaker", "headphone",
+        "tool", "hammer", "saw", "drill", "wrench", "screwdriver", "pliers", "scissors", "knife",
+        "clothing", "shirt", "pants", "dress", "shoes", "hat", "jacket", "coat", "scarf", "gloves",
+        "book", "magazine", "newspaper", "document", "paper", "pen", "pencil", "notebook", "folder",
+        "clock", "watch", "calendar", "alarm", "timer", "stopwatch", "hourglass", "sundial",
+        "toy", "doll", "ball", "puzzle", "game", "card", "dice", "chess", "checkers", "monopoly",
+        "instrument", "guitar", "piano", "violin", "drum", "flute", "trumpet", "saxophone", "accordion",
+        "weapon", "gun", "knife", "sword", "bow", "arrow", "shield", "helmet", "armor", "bullet"
     ]
 }
 
@@ -576,13 +916,16 @@ def _calculate_similarities_enhanced(model, object_name: str, confidence: float 
     # Check direct mappings first
     object_lower = object_name.lower()
     if object_lower in DIRECT_MAPPINGS:
-        return DIRECT_MAPPINGS[object_lower].copy()
+        result = DIRECT_MAPPINGS[object_lower].copy()
+        # Apply bias calibration to direct mappings
+        return _bias_calibrator.calibrate_scores(result, model)
     
     # Check object cache first
     cached_result = _object_cache.load(object_name)
     if cached_result is not None:
         logger.debug(f"Using cached similarities for object: {object_name}")
-        return cached_result
+        # Apply bias calibration to cached results
+        return _bias_calibrator.calibrate_scores(cached_result, model)
     
     # Start performance monitoring
     start_time = time.time()
@@ -591,27 +934,28 @@ def _calculate_similarities_enhanced(model, object_name: str, confidence: float 
     cached_embeddings, cached_texts = _load_category_embeddings_cache()
     
     if cached_embeddings is not None:
-        # Use cached embeddings path
+        # Use cached embeddings path - generate object embeddings separately
         object_descriptions = _generate_object_descriptions(object_name)
-        all_texts = object_descriptions + cached_texts
         
-        # Combine all texts for embedding
-        embeddings = model.encode(all_texts)
+        # Generate object embeddings only
+        object_embeddings = model.encode(object_descriptions)
         
-        # Calculate similarities between object descriptions and category descriptions
-        object_embeddings = embeddings[:len(object_descriptions)]
-        category_embeddings = embeddings[len(object_descriptions):]
+        # Use cached category embeddings
+        category_embeddings = cached_embeddings
         
         # Calculate similarities and normalize
         similarities = _calculate_category_similarities(object_embeddings, category_embeddings, cached_texts)
         result = _normalize_similarities(similarities)
         
-        # Save result to object cache
-        _object_cache.save(object_name, result)
+        # Apply bias calibration
+        calibrated_result = _bias_calibrator.calibrate_scores(result, model)
+        
+        # Save calibrated result to object cache
+        _object_cache.save(object_name, calibrated_result)
         
         # Log performance metrics
         processing_time = time.time() - start_time
-        logger.debug(f"Embedding generation took {processing_time:.3f}s for {len(all_texts)} texts")
+        logger.debug(f"Object embedding generation took {processing_time:.3f}s for {len(object_descriptions)} texts")
         
         # Log GPU memory usage if available
         if TORCH_AVAILABLE and torch.cuda.is_available():
@@ -619,35 +963,37 @@ def _calculate_similarities_enhanced(model, object_name: str, confidence: float 
             gpu_memory_reserved = torch.cuda.memory_reserved() / 1e6
             logger.debug(f"GPU memory: {gpu_memory_allocated:.1f}MB allocated, {gpu_memory_reserved:.1f}MB reserved")
         
-        return result
+        return calibrated_result
         
     else:
         try:
-            # Use non-cached path
+            # Use non-cached path - generate embeddings separately
             object_descriptions = _generate_object_descriptions(object_name)
             category_texts = _create_category_texts()
             
-            # Combine all texts for embedding
-            all_texts = object_descriptions + [desc for _, desc in category_texts]
-            embeddings = model.encode(all_texts)
+            # Generate object embeddings only
+            object_embeddings = model.encode(object_descriptions)
             
-            # Calculate similarities between object descriptions and category descriptions
-            object_embeddings = embeddings[:len(object_descriptions)]
-            category_embeddings = embeddings[len(object_descriptions):]
+            # Generate category embeddings separately
+            category_descriptions = [desc for _, desc in category_texts]
+            category_embeddings = model.encode(category_descriptions)
             
-            # Save embeddings to cache
+            # Save category embeddings to cache
             _save_category_embeddings_cache(category_embeddings, category_texts)
             
             # Calculate similarities and normalize
             similarities = _calculate_category_similarities(object_embeddings, category_embeddings, category_texts)
             result = _normalize_similarities(similarities)
             
-            # Save result to object cache
-            _object_cache.save(object_name, result)
+            # Apply bias calibration
+            calibrated_result = _bias_calibrator.calibrate_scores(result, model)
+            
+            # Save calibrated result to object cache
+            _object_cache.save(object_name, calibrated_result)
             
             # Log performance metrics
             processing_time = time.time() - start_time
-            logger.debug(f"Embedding generation took {processing_time:.3f}s for {len(all_texts)} texts")
+            logger.debug(f"Separate embedding generation took {processing_time:.3f}s for {len(object_descriptions)} object + {len(category_descriptions)} category texts")
             
             # Log GPU memory usage if available
             if TORCH_AVAILABLE and torch.cuda.is_available():
@@ -655,11 +1001,12 @@ def _calculate_similarities_enhanced(model, object_name: str, confidence: float 
                 gpu_memory_reserved = torch.cuda.memory_reserved() / 1e6
                 logger.debug(f"GPU memory: {gpu_memory_allocated:.1f}MB allocated, {gpu_memory_reserved:.1f}MB reserved")
             
-            return result
+            return calibrated_result
             
         except Exception as e:
-            logger.error(f"Error calculating similarities for '{object_name}': {e}")
-            return DEFAULT_SIMILARITIES.copy()
+            logger.critical(f"Fatal error calculating similarities for '{object_name}': {e}")
+            import sys
+            sys.exit(f"Fatal error: Unable to calculate similarities for '{object_name}': {e}")
 
 def _aggregate_scores_enhanced(category_similarities: Dict[str, Dict[str, float]], 
                               object_confidences: Dict[str, float]) -> Dict[str, float]:
@@ -692,16 +1039,6 @@ def _aggregate_scores_enhanced(category_similarities: Dict[str, Dict[str, float]
             else:
                 category_scores[category] = 0.0
     
-    # Apply slight bias correction to reduce manmade dominance
-    if category_scores["manmade"] > 0.35:  # Lowered threshold from 0.4 to 0.35
-        # Boost water and land slightly
-        if category_scores["water"] > 0:
-            category_scores["water"] *= 1.05  # Increased from 1.1 to 1.15
-        if category_scores["land"] > 0:
-            category_scores["land"] *= 1.15  # Increased from 1.05 to 1.1
-    
-    # category_scores["lifeform"] *= 0.8
-
     # Normalize to sum to 1.0
     return _normalize_similarities(category_scores)
 

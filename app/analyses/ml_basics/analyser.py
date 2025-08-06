@@ -36,14 +36,17 @@ try:
     import torchvision.transforms as transforms
     from torchvision.models import (
         resnet50, ResNet50_Weights,
+        resnet101, ResNet101_Weights,
         efficientnet_b3, EfficientNet_B3_Weights,
         convnext_tiny, ConvNeXt_Tiny_Weights,
         swin_t, Swin_T_Weights
     )
     TORCH_AVAILABLE = True
-except ImportError:
-    TORCH_AVAILABLE = False
-    logger.warning("PyTorch not available, using fallback methods")
+
+except ImportError as e:
+    logger.critical(f"Fatal ImportError: {e}")
+    import sys
+    sys.exit(f"Fatal error: Required dependency could not be imported: {e}")
 
 # -----------------------------------------------------------------------------------
 # Analysis metadata
@@ -133,6 +136,12 @@ MODEL_CONFIGS = {
         'weights': ResNet50_Weights.IMAGENET1K_V1,
         'strengths': ['general_objects', 'baseline', 'reliable_detection'],
         'confidence_boost': 1.0
+    },
+    'resnet101': {
+        'model': resnet101,
+        'weights': ResNet101_Weights.IMAGENET1K_V1,
+        'strengths': ['human_detection', 'people_objects', 'complex_scenes', 'reliable_classification'],
+        'confidence_boost': 1.3
     }
 }
 
@@ -194,10 +203,10 @@ def _classify_image_advanced(image_path: str) -> Dict[str, List[Tuple[str, float
         sys.exit("Fatal error: PyTorch is required for ml_basics advanced classification.")
     
     try:
-        # Use all four models for maximum coverage and consistency
-        models = ['swin', 'efficientnet', 'convnext', 'resnet']
+        # Use all five models for maximum coverage and consistency
+        models = ['swin', 'efficientnet', 'convnext', 'resnet', 'resnet101']
         
-        logger.info(f"Using all four models for classification: {models}")
+        logger.info(f"Using all five models for classification: {models}")
         
         # Get predictions from all models
         model_predictions = {}

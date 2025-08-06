@@ -19,15 +19,45 @@ async def lifespan(app: FastAPI):
     # Startup logic
     logging.info("Starting Image Analysis Service...")
     
+    # Cache clearing completion flag
+    cache_clearing_complete = False
+    
     # Clear semantic categorizer cache on startup to avoid stale embeddings
     try:
-        from app.analyses.semantic_categorizer.analyser import clear_category_embeddings_cache
+        from app.analyses.semantic_categorizer.analyser import (
+            clear_category_embeddings_cache, 
+            clear_object_similarities_cache, 
+            clear_bias_calibration_cache,
+            verify_cache_clearing_complete
+        )
+        
+        logging.info("Clearing semantic categorizer caches on startup...")
+        
+        # Clear category embeddings cache (for new category descriptions)
         clear_category_embeddings_cache()
-        from app.analyses.semantic_categorizer.analyser import clear_semantic_categorizer_cache
-        clear_semantic_categorizer_cache()
-        logging.info("Caches cleared on startup")
+        logging.info("Category embeddings cache cleared")
+        
+        # Clear object similarities cache (for new category descriptions)
+        clear_object_similarities_cache()
+        logging.info("Object similarities cache cleared")
+        
+        # Clear bias calibration cache
+        clear_bias_calibration_cache()
+        logging.info("Bias calibration cache cleared")
+        
+        # Verify cache clearing is complete and directories are ready
+        if verify_cache_clearing_complete():
+            logging.info("All semantic categorizer caches cleared and verified successfully")
+            cache_clearing_complete = True
+        else:
+            logging.error("Cache clearing verification failed - some caches may not be ready")
+            
     except Exception as e:
-        logging.warning(f"Failed to clear cache: {e}")
+        logging.error(f"Failed to clear semantic categorizer caches: {e}")
+        # Don't exit, but log the error - the application can still run
+    
+    # Store cache clearing status in app state
+    app.state.cache_clearing_complete = cache_clearing_complete
     
     try:
         from app.database_populator import auto_populate_if_enabled
@@ -46,6 +76,9 @@ async def lifespan(app: FastAPI):
         try:
             from app.workflow.manager import WorkflowManager
             workflow_manager = WorkflowManager()
+            
+            # Ensure cache clearing is complete before starting workflow manager
+            logging.info("Starting workflow manager...")
             workflow_manager.start()
             app.state.workflow_manager = workflow_manager
             logging.info("Workflow manager initialized and started")

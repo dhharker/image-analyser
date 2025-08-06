@@ -256,6 +256,30 @@ class WorkflowManager:
 
     def _monitor_loop(self) -> None:  # runs in background thread
         logger.info("Monitor loop started")
+        
+        # Wait for cache clearing to complete before processing tasks
+        cache_clearing_wait_time = 0
+        max_wait_time = 30  # Maximum 30 seconds to wait
+        
+        while self.running and cache_clearing_wait_time < max_wait_time:
+            try:
+                # Check if cache clearing is complete by testing write access
+                from app.analyses.semantic_categorizer.analyser import verify_cache_clearing_complete
+                if verify_cache_clearing_complete():
+                    logger.info("Cache clearing verified - starting task processing")
+                    break
+                else:
+                    logger.info(f"Waiting for cache clearing to complete... ({cache_clearing_wait_time}s)")
+                    time.sleep(1)
+                    cache_clearing_wait_time += 1
+            except Exception as e:
+                logger.warning(f"Error checking cache clearing status: {e}")
+                time.sleep(1)
+                cache_clearing_wait_time += 1
+        
+        if cache_clearing_wait_time >= max_wait_time:
+            logger.warning("Cache clearing timeout - proceeding with task processing anyway")
+        
         while self.running:
             db = next(get_db())
             try:
