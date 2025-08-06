@@ -265,9 +265,10 @@ def _calculate_category_similarities(object_embeddings: np.ndarray,
         # similarities[category] = max(category_scores) if category_scores else 0.0
         if category_scores:
             # Calculate RMS: sqrt(sum(scores^2) / count)
-            squared_scores = [score ** 2 for score in category_scores]
-            mean_squared = sum(squared_scores) / len(category_scores)
-            similarities[category] = mean_squared ** 0.5
+            # squared_scores = [score ** 2 for score in category_scores]
+            # mean_squared = sum(squared_scores) / len(category_scores)
+            # similarities[category] = mean_squared ** 0.5
+            similarities[category] = max(category_scores)
         else:
             similarities[category] = 0.0
     
@@ -411,16 +412,40 @@ dependencies: List[str] = ["ml_basics"]
 # -----------------------------------------------------------------------------------
 
 # Focused category descriptions with minimal overlap for better semantic distinction
+# CATEGORY_DESCRIPTIONS = {
+#     "lifeform": [
+#         "animals, humans, mammals, birds, fish, insects, reptiles, amphibians, plants, trees, flowers, mammals",
+#         "living organisms, people, creatures, flora, fauna, living beings",
+#         "biological life, living things, wildlife, livestock, living creatures"
+#     ],
+#     "land": [
+#         "mountains, hills, forests, deserts, plains, terrain, geological formations, landforms",
+#         "landscapes, natural land, countryside, rural areas, earth, soil",
+#         "terrestrial environments, natural landscapes, ground, geological features"
+#     ],
+#     "water": [
+#         "lakes, rivers, oceans, seas, streams, ponds, water bodies, aquatic environments, coral reefs",
+#         "water features, marine environments, water surfaces, liquid water",
+#         "bodies of water, water areas, marine areas, aquatic features, scuba divers"
+#     ],
+#     "manmade": [
+#         "buildings, houses, roofs, vehicles, technology, artificial objects, manufactured items, architecture, roads, bridges, towers, beacons, breakwaters",
+#         "man-made structures, construction, human-made objects, industrial structures, urban development",
+#         "artificial structures, infrastructure, human-made items, manufactured objects"
+#     ]
+# }
+
+
 CATEGORY_DESCRIPTIONS = {
     "lifeform": [
-        "animals, humans, mammals, birds, fish, insects, reptiles, amphibians, plants, trees, flowers, mammals",
-        "living organisms, people, creatures, flora, fauna, living beings",
-        "biological life, living things, wildlife, livestock, living creatures"
+        "animals, mammals, birds, fish, insects, reptiles, amphibians, mammals, wildlife, wild animals",
+        "livestock, zoo animals, pets, farm animals, domestic animals, animals in captivity"
     ],
     "land": [
-        "mountains, hills, forests, deserts, plains, terrain, geological formations, landforms",
+        "mountains, volcanoes, alps, hills, forests, deserts, plains, terrain, geological formations, landforms",
         "landscapes, natural land, countryside, rural areas, earth, soil",
-        "terrestrial environments, natural landscapes, ground, geological features"
+        "terrestrial environments, natural landscapes, ground, geological features",
+        "waterfalls, beaches, sandbars, marshes, swamps, bogs"
     ],
     "water": [
         "lakes, rivers, oceans, seas, streams, ponds, water bodies, aquatic environments, coral reefs",
@@ -428,9 +453,13 @@ CATEGORY_DESCRIPTIONS = {
         "bodies of water, water areas, marine areas, aquatic features, scuba divers"
     ],
     "manmade": [
-        "buildings, houses, roofs, vehicles, technology, artificial objects, manufactured items, architecture, roads, bridges, towers, beacons, breakwaters",
-        "man-made structures, construction, human-made objects, industrial structures, urban development",
-        "artificial structures, infrastructure, human-made items, manufactured objects"
+        "towers, beacons, obelisks, monuments, megaliths, tombs, gates, arches, domes",
+        "churches, houses, barns, offices, shops",
+        "roads, bridges, canals, pylons, dykes, platforms",
+        "engineering, manmade srtuctures, infrastructure",
+        "artworks, architecture, cathedrals",
+        "cars, boats, buses, trains, trams, bicycles, gliders, planes, helicopters",
+        "rockets, satellites, space stations, space shuttles, space capsules, space probes, space telescopes, space observatories, space stations, space shuttles, space capsules, space probes, space telescopes, space observatories"
     ]
 }
 
