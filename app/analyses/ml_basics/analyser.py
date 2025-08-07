@@ -38,8 +38,8 @@ try:
         resnet50, ResNet50_Weights,
         resnet101, ResNet101_Weights,
         efficientnet_b3, EfficientNet_B3_Weights,
+        efficientnet_v2_s, EfficientNet_V2_S_Weights,
         convnext_tiny, ConvNeXt_Tiny_Weights,
-        convnextv2_tiny, ConvNeXtV2_Tiny_Weights,
         swin_t, Swin_T_Weights
     )
     # Add detection model imports
@@ -171,9 +171,9 @@ MODEL_CONFIGS = {
         'strengths': ['human_detection', 'people_objects', 'complex_scenes', 'reliable_classification'],
         'confidence_boost': 1.3
     },
-    'convnextv2_tiny': {
-        'model': convnextv2_tiny,
-        'weights': ConvNeXtV2_Tiny_Weights.IMAGENET1K_V1,
+    'efficientnet_v2_s': {
+        'model': efficientnet_v2_s,
+        'weights': EfficientNet_V2_S_Weights.IMAGENET1K_V1,
         'strengths': ['water_motion', 'natural_forms', 'fine_details', 'outdoor_scenes'],
         'confidence_boost': 1.5
     }
@@ -302,7 +302,7 @@ def _classify_image_advanced(image_path: str) -> Dict[str, List[Tuple[str, float
     
     try:
         # Use all six models for maximum coverage and consistency
-        models = ['swin', 'efficientnet', 'convnext', 'resnet', 'resnet101', 'convnextv2_tiny']
+        models = ['swin', 'efficientnet', 'convnext', 'resnet', 'resnet101', 'efficientnet_v2_s']
         
         logger.info(f"Using all six models for classification: {models}")
         
