@@ -744,7 +744,7 @@ CATEGORY_DESCRIPTIONS = {
         "person", "people", "man", "woman", "child", "baby", "boy", "girl", "adult", "teenager", "elderly",
         "dog", "cat", "horse", "cow", "sheep", "pig", "goat", "donkey", "mule", "llama", "alpaca",
         "chicken", "duck", "goose", "turkey", "pheasant", "quail", "partridge", "grouse", "ptarmigan",
-        "eagle", "hawk", "owl", "falcon", "osprey", "vulture", "condor", "albatross", "pelican",
+        "eagle", "hawk", "ram", "ewe", "sheep", "owl", "falcon", "osprey", "vulture", "condor", "albatross", "pelican",
         "sparrow", "robin", "cardinal", "bluejay", "finch", "warbler", "thrush", "wren", "titmouse",
         "shark", "whale", "dolphin", "porpoise", "orca", "tuna", "salmon", "trout", "bass", "perch",
         "crab", "lobster", "shrimp", "crayfish", "barnacle", "mussel", "clam", "oyster", "scallop",
@@ -789,7 +789,7 @@ CATEGORY_DESCRIPTIONS = {
         "topsoil", "humus", "compost", "mulch", "peat", "silt", "loam", "chalk", "gypsum",
         "tundra", "steppe", "pampas", "veldt", "heath", "moor", "bog", "fen", "swamp", "marsh",
         "wetland", "mangrove", "reed", "rush", "sedge", "cattail", "bulrush", "water lily",
-        "crop", "grain", "wheat", "corn", "rice", "barley", "oats", "rye", "sorghum", "millet",
+        "crop", "grain", "wheat", "corn", "rice", "barley", "oats", "rye", "sorghum", "millet", "rapeseed",
         "vegetable", "fruit", "herb", "spice", "seasoning", "condiment", "sauce", "dressing",
         "meadow", "pasture", "ranch", "farm", "plantation", "greenhouse", "nursery", "arboretum",
         "botanical garden", "conservatory", "terrarium", "aquarium", "vivarium", "habitat",
@@ -889,8 +889,7 @@ CATEGORY_DESCRIPTIONS = {
 # Direct mapping for common objects to improve accuracy
 DIRECT_MAPPINGS = {
     # Lifeform objects
-    "person": {"lifeform": 0.9, "land": 0.1, "water": 0.0, "manmade": 0.0},
-    "human": {"lifeform": 0.9, "land": 0.1, "water": 0.0, "manmade": 0.0},
+    "person": {"lifeform": 0.9, "land": 0.0, "water": 0.0, "manmade": 0.0},
     "animal": {"lifeform": 0.9, "land": 0.1, "water": 0.0, "manmade": 0.0},
     "dog": {"lifeform": 0.9, "land": 0.1, "water": 0.0, "manmade": 0.0},
     "cat": {"lifeform": 0.9, "land": 0.1, "water": 0.0, "manmade": 0.0},
@@ -903,6 +902,7 @@ DIRECT_MAPPINGS = {
     
     # Land objects
     "mountain": {"lifeform": 0.0, "land": 0.9, "water": 0.0, "manmade": 0.1},
+    "volcano": {"lifeform": 0.0, "land": 0.9, "water": 0.6, "manmade": 0.0},
     "alp": {"lifeform": 0.0, "land": 0.9, "water": 0.0, "manmade": 0.1},
     "hill": {"lifeform": 0.0, "land": 0.9, "water": 0.0, "manmade": 0.1},
     "cliff": {"lifeform": 0.0, "land": 0.8, "water": 0.1, "manmade": 0.1},
@@ -925,6 +925,7 @@ DIRECT_MAPPINGS = {
     
     # Manmade objects - reduced bias towards manmade
     "theater curtain": {"lifeform": 0.2, "land": 0.0, "water": 0.1, "manmade": 0.9},
+    "steam locomotive": {"lifeform": 0.1, "land": 0.1, "water": 0.1, "manmade": 0.97},
     "megalith": {"lifeform": 0.1, "land": 0.7, "water": 0.1, "manmade": 0.85},
     "building": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},
     "house": {"lifeform": 0.0, "land": 0.1, "water": 0.0, "manmade": 0.9},

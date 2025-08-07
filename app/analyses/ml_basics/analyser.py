@@ -39,7 +39,13 @@ try:
         resnet101, ResNet101_Weights,
         efficientnet_b3, EfficientNet_B3_Weights,
         convnext_tiny, ConvNeXt_Tiny_Weights,
+        convnextv2_tiny, ConvNeXtV2_Tiny_Weights,
         swin_t, Swin_T_Weights
+    )
+    # Add detection model imports
+    from torchvision.models.detection import (
+        fasterrcnn_resnet50_fpn, FasterRCNN_ResNet50_FPN_Weights,
+        FasterRCNN_ResNet50_FPN_V2_Weights
     )
     TORCH_AVAILABLE = True
 
@@ -55,11 +61,11 @@ name = "ml_basics"
 description = (
     "Advanced ML-based image analyser using multiple pre-trained models optimized for "
     "outdoor scenes and water detection, with intelligent classification and "
-    "subject-aware color analysis."
+    "subject-aware color analysis. Now includes human detection capabilities."
 )
-version = "2.0.0"
+version = "2.1.0"
 author = "Image Analysis Service"
-tags = ["ml", "classification", "colors", "image-analysis", "efficient", "outdoor", "water"]
+tags = ["ml", "classification", "colors", "image-analysis", "efficient", "outdoor", "water", "human-detection"]
 enabled = True
 
 # -----------------------------------------------------------------------------------
@@ -95,13 +101,35 @@ output_schema: Dict[str, Any] = {
                 }
             }
         },
+        "human_detection": {
+            "type": "object",
+            "description": "Human detection results with bounding boxes and confidence scores",
+            "properties": {
+                "people_detected": {"type": "integer", "description": "Number of people detected"},
+                "detections": {
+                    "type": "array",
+                    "description": "List of human detections with bounding boxes and confidence",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "confidence": {"type": "number", "description": "Detection confidence (0-1)"},
+                            "bbox": {
+                                "type": "array",
+                                "description": "Bounding box [x1, y1, x2, y2]",
+                                "items": {"type": "number"}
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "salient_colors": {
             "type": "array",
             "description": "Most salient colors as hex codes",
             "items": {"type": "string"}
         }
     },
-    "required": ["model_predictions", "salient_colors"]
+    "required": ["model_predictions", "human_detection", "salient_colors"]
 }
 
 # ML dependencies for this analyser
@@ -142,8 +170,78 @@ MODEL_CONFIGS = {
         'weights': ResNet101_Weights.IMAGENET1K_V1,
         'strengths': ['human_detection', 'people_objects', 'complex_scenes', 'reliable_classification'],
         'confidence_boost': 1.3
+    },
+    'convnextv2_tiny': {
+        'model': convnextv2_tiny,
+        'weights': ConvNeXtV2_Tiny_Weights.IMAGENET1K_V1,
+        'strengths': ['water_motion', 'natural_forms', 'fine_details', 'outdoor_scenes'],
+        'confidence_boost': 1.5
     }
 }
+
+# Human detection model configuration
+HUMAN_DETECTION_CONFIG = {
+    'weights': FasterRCNN_ResNet50_FPN_Weights.DEFAULT,
+    'confidence_threshold': 0.5,
+    'person_class_id': 1  # COCO dataset person class
+}
+
+# -----------------------------------------------------------------------------------
+# Human Detection Functions
+# -----------------------------------------------------------------------------------
+
+def _detect_humans(image_path: str) -> Dict[str, Any]:
+    """Detect humans in an image using Faster R-CNN."""
+    if not TORCH_AVAILABLE:
+        return {"people_detected": 0, "detections": []}
+    
+    try:
+        # Load the detection model
+        model = fasterrcnn_resnet50_fpn(weights=HUMAN_DETECTION_CONFIG['weights'])
+        model.eval()
+        
+        # Load and preprocess image
+        image = Image.open(image_path).convert("RGB")
+        transform = transforms.Compose([
+            transforms.ToTensor()
+        ])
+        
+        input_tensor = transform(image).unsqueeze(0)
+        
+        # Perform detection
+        with torch.no_grad():
+            predictions = model(input_tensor)
+        
+        # Extract person detections
+        detections = []
+        people_count = 0
+        
+        if len(predictions) > 0:
+            boxes = predictions[0]['boxes']
+            scores = predictions[0]['scores']
+            labels = predictions[0]['labels']
+            
+            for box, score, label in zip(boxes, scores, labels):
+                # Check if this is a person detection
+                if label.item() == HUMAN_DETECTION_CONFIG['person_class_id']:
+                    confidence = score.item()
+                    
+                    # Apply confidence threshold
+                    if confidence >= HUMAN_DETECTION_CONFIG['confidence_threshold']:
+                        people_count += 1
+                        detections.append({
+                            'confidence': confidence,
+                            'bbox': box.tolist()  # Convert to list for JSON serialization
+                        })
+        
+        return {
+            "people_detected": people_count,
+            "detections": detections
+        }
+        
+    except Exception as e:
+        logger.error(f"Error in human detection: {e}")
+        return {"people_detected": 0, "detections": []}
 
 # -----------------------------------------------------------------------------------
 # Advanced Classification Functions
@@ -203,10 +301,10 @@ def _classify_image_advanced(image_path: str) -> Dict[str, List[Tuple[str, float
         sys.exit("Fatal error: PyTorch is required for ml_basics advanced classification.")
     
     try:
-        # Use all five models for maximum coverage and consistency
-        models = ['swin', 'efficientnet', 'convnext', 'resnet', 'resnet101']
+        # Use all six models for maximum coverage and consistency
+        models = ['swin', 'efficientnet', 'convnext', 'resnet', 'resnet101', 'convnextv2_tiny']
         
-        logger.info(f"Using all five models for classification: {models}")
+        logger.info(f"Using all six models for classification: {models}")
         
         # Get predictions from all models
         model_predictions = {}
@@ -311,7 +409,7 @@ def _extract_salient_colors(image_path: str, num_colors: int = 5) -> List[str]:
 # -----------------------------------------------------------------------------------
 
 def analyse_image(inputs: Dict[str, Any]) -> Union[Dict[str, Any], Dict[str, str]]:
-    """Perform advanced ML-based image analysis with multi-model optimization."""
+    """Perform advanced ML-based image analysis with multi-model optimization and human detection."""
     try:
         image_path = inputs.get("image_path")
         if not image_path:
@@ -323,12 +421,26 @@ def analyse_image(inputs: Dict[str, Any]) -> Union[Dict[str, Any], Dict[str, str
         # Perform classification
         model_predictions = _classify_image_advanced(image_path)
         
+        # Perform human detection
+        human_detection = _detect_humans(image_path)
+        
+        # Add human detection predictions to existing model arrays for semantic classifier access
+        if human_detection.get('people_detected', 0) > 0:
+            # Calculate average confidence from all detections
+            avg_confidence = sum(d['confidence'] for d in human_detection.get('detections', [])) / len(human_detection.get('detections', []))
+            
+            model_predictions['fasterrcnn_resnet50_fpn'] = [
+                ['person', avg_confidence]
+            ]
+        
+        
         # Extract salient colors
         salient_colors = _extract_salient_colors(image_path)
         
         # Return results
         return {
             "model_predictions": model_predictions,
+            "human_detection": human_detection,
             "salient_colors": salient_colors
         }
         
