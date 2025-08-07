@@ -44,8 +44,8 @@ try:
     )
     # Add detection model imports
     from torchvision.models.detection import (
-        fasterrcnn_resnet50_fpn, FasterRCNN_ResNet50_FPN_Weights,
-        FasterRCNN_ResNet50_FPN_V2_Weights
+        fasterrcnn_resnet50_fpn, fasterrcnn_resnet50_fpn_v2,
+        FasterRCNN_ResNet50_FPN_Weights, FasterRCNN_ResNet50_FPN_V2_Weights
     )
     TORCH_AVAILABLE = True
 
@@ -161,13 +161,15 @@ MODEL_CONFIGS = {
     },
     'resnet': {
         'model': resnet50,
-        'weights': ResNet50_Weights.IMAGENET1K_V1,
+        # Prefer newer V2 weights
+        'weights': ResNet50_Weights.IMAGENET1K_V2,
         'strengths': ['general_objects', 'baseline', 'reliable_detection'],
         'confidence_boost': 1.0
     },
     'resnet101': {
         'model': resnet101,
-        'weights': ResNet101_Weights.IMAGENET1K_V1,
+        # Prefer newer V2 weights
+        'weights': ResNet101_Weights.IMAGENET1K_V2,
         'strengths': ['human_detection', 'people_objects', 'complex_scenes', 'reliable_classification'],
         'confidence_boost': 1.3
     },
@@ -181,7 +183,8 @@ MODEL_CONFIGS = {
 
 # Human detection model configuration
 HUMAN_DETECTION_CONFIG = {
-    'weights': FasterRCNN_ResNet50_FPN_Weights.DEFAULT,
+    # Use newer v2 weights by default if available
+    'weights': FasterRCNN_ResNet50_FPN_V2_Weights.DEFAULT,
     'confidence_threshold': 0.5,
     'person_class_id': 1  # COCO dataset person class
 }
@@ -196,8 +199,12 @@ def _detect_humans(image_path: str) -> Dict[str, Any]:
         return {"people_detected": 0, "detections": []}
     
     try:
-        # Load the detection model
-        model = fasterrcnn_resnet50_fpn(weights=HUMAN_DETECTION_CONFIG['weights'])
+        # Load the detection model (prefer v2 FPN variant)
+        try:
+            model = fasterrcnn_resnet50_fpn_v2(weights=HUMAN_DETECTION_CONFIG['weights'])
+        except Exception:
+            # Fallback to v1 if v2 import/weights not available
+            model = fasterrcnn_resnet50_fpn(weights=FasterRCNN_ResNet50_FPN_Weights.DEFAULT)
         model.eval()
         
         # Load and preprocess image
