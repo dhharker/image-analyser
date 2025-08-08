@@ -740,7 +740,7 @@ dependencies: List[str] = ["ml_basics"]
 
 CATEGORY_DESCRIPTIONS = {
     "lifeform": [
-        "animal", "human", "bird", "fish", "mammal", "reptile", "insect", "pet", "wildlife", "creature",
+        "monarch", "animal", "human", "bird", "fish", "mammal", "reptile", "insect", "pet", "wildlife", "creature",
         "person", "people", "man", "woman", "child", "baby", "boy", "girl", "adult", "teenager", "elderly",
         "dog", "cat", "horse", "cow", "sheep", "pig", "goat", "donkey", "mule", "llama", "alpaca",
         "chicken", "duck", "goose", "turkey", "pheasant", "quail", "partridge", "grouse", "ptarmigan",
@@ -891,6 +891,7 @@ DIRECT_MAPPINGS = {
     # Lifeform objects
     "person": {"lifeform": 0.9, "land": 0.0, "water": 0.0, "manmade": 0.0},
     "animal": {"lifeform": 0.9, "land": 0.1, "water": 0.0, "manmade": 0.0},
+    "monarch": {"lifeform": 0.9, "land": 0.1, "water": 0.0, "manmade": 0.1},
     "dog": {"lifeform": 0.9, "land": 0.1, "water": 0.0, "manmade": 0.0},
     "cat": {"lifeform": 0.9, "land": 0.1, "water": 0.0, "manmade": 0.0},
     "bird": {"lifeform": 0.9, "land": 0.1, "water": 0.0, "manmade": 0.0},

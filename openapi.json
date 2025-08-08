@@ -895,6 +895,36 @@
               }
             }
           },
+          "human_detection": {
+            "type": "object",
+            "description": "Human detection results with bounding boxes and confidence scores",
+            "properties": {
+              "people_detected": { "type": "integer", "description": "Number of people detected" },
+              "detections": {
+                "type": "array",
+                "description": "List of human detections with bounding boxes and confidence",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "confidence": { "type": "number", "description": "Detection confidence (0-1)" },
+                    "bbox": {
+                      "type": "array",
+                      "items": { "type": "number", "minimum": 0, "maximum": 1 },
+                      "description": "Normalized bounding box [x1, y1, x2, y2] in [0,1] relative to image width/height"
+                    },
+                    "bbox_area": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1,
+                      "description": "Proportion of the image covered by the bounding box (0-1)"
+                    }
+                  },
+                  "required": ["confidence", "bbox", "bbox_area"]
+                }
+              }
+            },
+            "required": ["people_detected", "detections"]
+          },
           "salient_colors": {
             "type": "array",
             "items": {
@@ -905,7 +935,7 @@
             "description": "Most salient colors as hex codes"
           }
         },
-        "required": ["model_predictions", "salient_colors"],
+        "required": ["model_predictions", "human_detection", "salient_colors"],
         "description": "ML-based image analysis result with model predictions and salient colors"
       },
       "SemanticCategorizerAnalysisResult": {

@@ -1,5 +1,6 @@
 import json
 import os
+import math
 from typing import List, Tuple, Union, Dict, Any
 from pathlib import Path
 import logging
@@ -53,6 +54,14 @@ except ImportError as e:
     logger.critical(f"Fatal ImportError: {e}")
     import sys
     sys.exit(f"Fatal error: Required dependency could not be imported: {e}")
+
+# Required: Hugging Face Transformers for OWLv2 zero-shot detection
+try:
+    from transformers import Owlv2Processor, Owlv2ForObjectDetection  # type: ignore
+except Exception as e:
+    logger.critical(f"Fatal ImportError for Transformers/OWLv2: {e}")
+    import sys
+    sys.exit(f"Fatal error: 'transformers' is required for OWLv2 animal detection: {e}")
 
 # -----------------------------------------------------------------------------------
 # Analysis metadata
@@ -115,8 +124,12 @@ output_schema: Dict[str, Any] = {
                             "confidence": {"type": "number", "description": "Detection confidence (0-1)"},
                             "bbox": {
                                 "type": "array",
-                                "description": "Bounding box [x1, y1, x2, y2]",
+                                "description": "Normalized bounding box [x1, y1, x2, y2] in [0,1] relative to image width/height",
                                 "items": {"type": "number"}
+                            },
+                            "bbox_area": {
+                                "type": "number",
+                                "description": "Proportion of the image covered by the bounding box (0-1)"
                             }
                         }
                     }
@@ -189,6 +202,10 @@ HUMAN_DETECTION_CONFIG = {
     'person_class_id': 1  # COCO dataset person class
 }
 
+OWLV2_MODEL_ID: str = os.getenv("OWLV2_MODEL_ID", "google/owlv2-base-patch16")
+OWLV2_ANIMAL_THRESHOLD: float = float(os.getenv("OWLV2_ANIMAL_THRESHOLD", "0.2"))
+
+
 # -----------------------------------------------------------------------------------
 # Human Detection Functions
 # -----------------------------------------------------------------------------------
@@ -209,6 +226,7 @@ def _detect_humans(image_path: str) -> Dict[str, Any]:
         
         # Load and preprocess image
         image = Image.open(image_path).convert("RGB")
+        width, height = image.size
         transform = transforms.Compose([
             transforms.ToTensor()
         ])
@@ -236,9 +254,25 @@ def _detect_humans(image_path: str) -> Dict[str, Any]:
                     # Apply confidence threshold
                     if confidence >= HUMAN_DETECTION_CONFIG['confidence_threshold']:
                         people_count += 1
+                        # Normalize bbox to [0,1] using image width/height
+                        x1, y1, x2, y2 = box.tolist()
+                        nx1 = max(0.0, min(1.0, x1 / width))
+                        ny1 = max(0.0, min(1.0, y1 / height))
+                        nx2 = max(0.0, min(1.0, x2 / width))
+                        ny2 = max(0.0, min(1.0, y2 / height))
+                        norm_bbox = [nx1, ny1, nx2, ny2]
+                        # Proportion of pixels within bbox based on normalized coordinates
+                        bbox_area = max(0.0, min(1.0, (nx2 - nx1) * (ny2 - ny1)))
+                        # Exponentially scale down confidence for very small boxes
+                        adjusted_confidence = confidence
+                        if bbox_area <= 0.3:
+                            decay_scale = math.exp((bbox_area - 0.3) / 0.1)
+                            adjusted_confidence = max(0.0, min(1.0, confidence * decay_scale))
+
                         detections.append({
-                            'confidence': confidence,
-                            'bbox': box.tolist()  # Convert to list for JSON serialization
+                            'confidence': adjusted_confidence,
+                            'bbox': norm_bbox,
+                            'bbox_area': bbox_area
                         })
         
         return {
@@ -253,6 +287,95 @@ def _detect_humans(image_path: str) -> Dict[str, Any]:
 # -----------------------------------------------------------------------------------
 # Advanced Classification Functions
 # -----------------------------------------------------------------------------------
+
+def _detect_animals_owlvit(image_path: str) -> Dict[str, float]:
+    """Zero-shot detect presence of animals using OWLv2 (Transformers).
+    Returns a mapping of canonical broad labels to aggregated confidence.
+    Labels emitted (broad, non-fine): 'animal', 'mammal', 'bird', 'fish', 'reptile', 'amphibian',
+    'insect', 'arachnid', 'crustacean', 'mollusc', 'worm', 'marine animal', 'invertebrate'.
+    """
+    if not TORCH_AVAILABLE:
+        return {}
+    # Model is mandatory; if loading fails, raise a fatal error
+    try:
+        global _OWLV2_MODEL, _OWLV2_PROCESSOR
+        if _OWLV2_MODEL is None or _OWLV2_PROCESSOR is None:
+            _OWLV2_PROCESSOR = Owlv2Processor.from_pretrained(OWLV2_MODEL_ID)
+            _OWLV2_MODEL = Owlv2ForObjectDetection.from_pretrained(OWLV2_MODEL_ID)
+            _OWLV2_MODEL.eval()
+    except Exception as e:
+        logger.critical(f"Fatal error loading OWLv2 model '{OWLV2_MODEL_ID}': {e}")
+        import sys
+        sys.exit(f"Fatal error: Failed to load OWLv2 model '{OWLV2_MODEL_ID}': {e}")
+
+    try:
+        image = Image.open(image_path).convert("RGB")
+        # Broad, non-fine prompts (both templated and bare terms)
+        base_terms = [
+            "animal", "mammal", "bird", "fish", "reptile", "amphibian",
+            "insect", "arachnid", "crustacean", "mollusc", "worm",
+            "marine animal", "invertebrate"
+        ]
+
+        def article(t: str) -> str:
+            return "an" if t[:1].lower() in {"a", "e", "i", "o", "u"} else "a"
+
+        queries = []
+        for t in base_terms:
+            queries.append(t)
+            queries.append(f"a photo of {article(t)} {t}")
+
+        # Processor expects list per image
+        inputs = _OWLV2_PROCESSOR(text=[queries], images=image, return_tensors="pt")
+        with torch.no_grad():
+            outputs = _OWLV2_MODEL(**inputs)
+
+        target_sizes = torch.tensor([(image.height, image.width)])
+        results = _OWLV2_PROCESSOR.post_process_grounded_object_detection(
+            outputs=outputs,
+            target_sizes=target_sizes,
+            threshold=max(0.0, min(1.0, OWLV2_ANIMAL_THRESHOLD)),
+            text_labels=[queries],
+        )
+        result = results[0] if results else None
+        if not result:
+            return {}
+        scores = result.get("scores")
+        label_strings = result.get("text_labels")
+        if scores is None or label_strings is None or len(scores) == 0:
+            return {}
+
+        # Canonicalize labels (strip template prefix)
+        def canonicalize(label: str) -> str:
+            l = label.lower().strip()
+            if l.startswith("a photo of an "):
+                l = l[len("a photo of an "):]
+            elif l.startswith("a photo of a "):
+                l = l[len("a photo of a "):]
+            return l
+
+        label_to_scores: Dict[str, List[float]] = {}
+        for s, lbl in zip(scores, label_strings):
+            can = canonicalize(lbl)
+            # Only keep labels we emitted in base_terms
+            if can not in base_terms:
+                continue
+            score_val = float(s.item()) if hasattr(s, "item") else float(s)
+            label_to_scores.setdefault(can, []).append(score_val)
+
+        # Aggregate: max score per label
+        aggregated: Dict[str, float] = {lbl: max(vals) for lbl, vals in label_to_scores.items() if vals}
+
+        # Ensure 'animal' reflects overall presence: take max across all labels as well
+        if aggregated:
+            overall_max = max(aggregated.values())
+            aggregated['animal'] = max(aggregated.get('animal', 0.0), overall_max)
+
+        return aggregated
+    except Exception as e:
+        logger.critical(f"Fatal error during OWLv2 inference: {e}")
+        import sys
+        sys.exit(f"Fatal error: OWLv2 inference failed: {e}")
 
 def _classify_with_model(model_name: str, image_path: str) -> List[Tuple[str, float]]:
     """Classify image using a specific model."""
@@ -299,6 +422,13 @@ def _classify_with_model(model_name: str, image_path: str) -> List[Tuple[str, fl
     except Exception as e:
         logger.error(f"Error in {model_name} classification: {e}")
         return []
+
+_OWLV2_MODEL = None
+_OWLV2_PROCESSOR = None
+
+def _detect_animal_with_owlv2(image_path: str) -> Tuple[int, float]:
+    """Backward-compat shim; now calls mandatory OWLv2 path."""
+    return _detect_animals_owlvit(image_path)
 
 def _classify_image_advanced(image_path: str) -> Dict[str, List[Tuple[str, float]]]:
     """Advanced classification using multiple models optimized for different scene types."""
@@ -440,7 +570,14 @@ def analyse_image(inputs: Dict[str, Any]) -> Union[Dict[str, Any], Dict[str, str
                 ['person', avg_confidence]
             ]
         
-        
+        # Perform mandatory OWLv2 zero-shot animal detection
+        owl_results = _detect_animals_owlvit(image_path)
+        if owl_results:
+            # Emit specific broad labels as individual predictions
+            model_predictions['owlv2_zero_shot'] = [
+                [label, conf] for label, conf in owl_results.items() if conf >= OWLV2_ANIMAL_THRESHOLD
+            ]
+
         # Extract salient colors
         salient_colors = _extract_salient_colors(image_path)
         
